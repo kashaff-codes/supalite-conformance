@@ -19,6 +19,21 @@ if (existsSync(cliChecks)) results.cliChecks = JSON.parse(readFileSync(cliChecks
 // lite upgrade checks (npm run upgrade-check), likewise.
 const upgradeChecks = root('results/upgrade-checks.json');
 if (existsSync(upgradeChecks)) results.upgradeChecks = JSON.parse(readFileSync(upgradeChecks, 'utf8'));
+// The same cases on Lite's PGlite and Postgres drivers (CI writes results/backends/<driver>/).
+results.backends = ['pglite', 'postgres']
+  .map((driver) => ({ driver, file: root(`results/backends/${driver}/results.json`) }))
+  .filter((b) => existsSync(b.file))
+  .map(({ driver, file }) => {
+    const r = JSON.parse(readFileSync(file, 'utf8'));
+    return {
+      driver,
+      totals: r.totals,
+      total: r.cases.length,
+      failing: r.cases
+        .filter((c: { verdict: string }) => c.verdict !== 'pass')
+        .map((c: { id: string; verdict: string; differences?: unknown[] }) => ({ id: c.id, verdict: c.verdict, first: c.differences?.[0] ?? null })),
+    };
+  });
 const template = readFileSync(fileURLToPath(new URL('./template.html', import.meta.url)), 'utf8');
 
 // Safe to embed in <script type="application/json">.

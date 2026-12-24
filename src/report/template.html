@@ -137,6 +137,9 @@
     .case > summary .badge { justify-self: start; }
     .why, .first { grid-column: 1; }
   }
+  #backends-table { table-layout: auto; }
+  #backends-table th:not(:last-child), #backends-table td:not(:last-child) { white-space: nowrap; width: 1%; padding-right: 14px; }
+  #backends-table td:last-child { line-height: 1.9; }
 </style>
 </head>
 <body>
@@ -164,6 +167,12 @@
     <h2 class="sec">Migrations and seed (<code>lite db reset</code>)</h2>
     <p class="sec-note">Not API calls: a tiny project is loaded with the Lite CLI and compared with what Postgres and the Supabase CLI do. Exact files in <code>results/cli-checks.json</code>; written up in <code>docs/lite-findings.md</code>.</p>
     <div class="rc-list" id="cli-list"></div>
+  </section>
+
+  <section aria-label="Backends" id="backends-section" hidden>
+    <h2 class="sec">The same cases on Lite's Postgres backends</h2>
+    <p class="sec-note">Lite can also run on PGlite (Postgres in WASM) or a Postgres server, where its docs say features work "exactly as they would on hosted Supabase". Same migration, seed and cases; real Supabase is still the reference. A difference here cannot come from SQLite.</p>
+    <table class="diffs" id="backends-table"><thead><tr><th>Lite database</th><th>pass</th><th>S1</th><th>S2</th><th>S3</th><th>bug</th><th>S4</th><th>Differences</th></tr></thead><tbody></tbody></table>
   </section>
 
   <section aria-label="Upgrade checks" id="upgrade-section" hidden>
@@ -310,6 +319,27 @@
         el('h3', {}, el('span', { class: 'badge b-' + (c.pass ? 'pass' : 'bug'), text: c.pass ? 'pass' : 'bug' }), el('span', {}, c.id + ' · ', inline(c.title))),
         el('p', {}, el('b', { text: 'Postgres / Supabase CLI: ' }), inline(c.expected)),
         el('p', {}, el('b', { text: `Lite ${cli.liteVersion}: ` }), inline(c.observed))));
+    }
+  }
+
+  // Backends (optional; added by build.ts when results/backends/<driver>/results.json exist)
+  if (R.backends && R.backends.length) {
+    document.getElementById('backends-section').hidden = false;
+    const tb = document.querySelector('#backends-table tbody');
+    const NAME = { pglite: 'PGlite', postgres: 'Postgres 17' };
+    const row = (name, t, total, diffs) => tb.append(el('tr', {},
+      el('td', { text: name }), el('td', { text: `${t.pass} / ${total}` }),
+      ...['S1', 'S2', 'S3', 'bug', 'S4'].map((k) => el('td', { text: String(t[k] || 0) })), diffs));
+    row('SQLite (default, above)', R.totals, R.cases.length, el('td', { text: 'see root causes above' }));
+    for (const b of R.backends) {
+      const td = el('td');
+      b.failing.forEach((c, i) => {
+        if (i) td.append(el('br'));
+        td.append(el('span', { class: 'badge b-' + c.verdict, text: c.verdict }), ' ', el('a', { href: '#' + c.id, text: c.id }));
+        if (c.first) td.append(el('span', { class: 'why', text: ` ${c.first.path}: ${fmt(c.first.reference)} → ${fmt(c.first.target)}` }));
+      });
+      if (!b.failing.length) td.append('none');
+      row(NAME[b.driver] || b.driver, b.totals, b.total, td);
     }
   }
 

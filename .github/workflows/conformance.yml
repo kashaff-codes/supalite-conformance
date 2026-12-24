@@ -25,7 +25,18 @@ env:
 jobs:
   conformance:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
+    services:
+      # A plain Postgres for Lite's `postgres` driver (not the reference: that is `supabase start`).
+      lite-postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: lite_target
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
 
@@ -88,6 +99,27 @@ jobs:
           LITE_SUPABASE_CLI: supabase   # the pinned CLI above; Lite's default is bunx supabase@2.98.1
         run: npm run upgrade-check
 
+      # Same migration, seed and cases, with Lite's two Postgres-backed drivers.
+      - name: Run the cases on Lite's PGlite and Postgres backends
+        if: always()
+        env:
+          LITE_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5433/lite_target
+        run: |
+          for spec in pglite:54420 postgres:54430; do
+            driver=${spec%%:*}; port=${spec##*:}
+            nohup npm run lite -- --driver "$driver" --port "$port" > "lite-$driver.log" 2>&1 &
+            pid=$!; ok=
+            for i in $(seq 1 90); do
+              sleep 1
+              grep -q '^TARGET_URL=' "lite-$driver.log" && { ok=1; break; }
+              kill -0 "$pid" 2>/dev/null || break
+            done
+            cat "lite-$driver.log"
+            if [ -z "$ok" ]; then echo "::warning::Lite did not start on $driver"; continue; fi
+            TARGET_URL="http://127.0.0.1:$port" LITE_DRIVER="$driver" TARGET_LABEL="Supabase Lite (@supabase/lite, $driver)" \
+              npm run conformance -- --out "results/backends/$driver"
+          done
+
       - name: Build report
         if: always()
         run: |
@@ -102,6 +134,7 @@ jobs:
             const r = require("./results/results.json"); const t = r.totals;
             const lines = r.cases.filter((c) => c.verdict !== "pass").map((c) => `${c.verdict} ${c.id} | REF ${JSON.stringify(c.reference)} | TGT ${JSON.stringify(c.target)}`.slice(0, 600));
             let cli = []; try { cli = require("./results/cli-checks.json").checks.map((c) => `${c.pass ? "pass" : "FAIL"} ${c.id} ${c.observed}`); } catch {}
+            for (const d of ["pglite", "postgres"]) { try { const b = require(`./results/backends/${d}/results.json`); cli.push(`${d}: ${b.totals.pass}/${b.cases.length} pass | ` + b.cases.filter((c) => c.verdict !== "pass").map((c) => `${c.verdict} ${c.id} REF ${JSON.stringify(c.reference).slice(0, 120)} TGT ${JSON.stringify(c.target).slice(0, 120)}`).join(" || ").slice(0, 3000)); } catch {} }
             try { cli.push(...require("./results/upgrade-checks.json").checks.map((c) => `${c.pass === null ? "skip" : c.pass ? "pass" : "FAIL"} ${c.id} ${c.observed}`.slice(0, 600))); } catch {}
             const head = `${r.cases.length} cases: ${t.pass} pass, ${t.S1} S1, ${t.S2} S2, ${t.S3} S3, ${t.bug} bug, ${t.S4} S4 (${r.meta.versions["@supabase/lite"]})`;
             const msg = [head, ...lines, ...cli].join("\n").replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
@@ -114,7 +147,7 @@ jobs:
           path: |
             results/
             site/
-            lite.log
+            lite*.log
           if-no-files-found: ignore
 
       - uses: actions/upload-pages-artifact@v3

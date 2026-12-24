@@ -12,7 +12,9 @@
  * Telemetry is switched off (--no-telemetry, LITE_TELEMETRY=0, DO_NOT_TRACK=1).
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { LITE_PORT, LITE_PUBLISHABLE_KEY } from './config.ts';
@@ -71,6 +73,31 @@ async function checkSeed(url: string): Promise<void> {
   if (problems.length) throw new Error(`Lite started but the seed is not what the reference has:\n  ${problems.join('\n  ')}`);
 }
 
+export type LiteDriver = 'sqlite-postgres' | 'pglite' | 'postgres';
+
+/**
+ * A copy of targets/lite with another port and/or database driver. `postgres` needs a
+ * database URL (LITE_POSTGRES_URL); pglite keeps its data in the copy.
+ */
+export function liteProjectCopy(opts: { port: number; driver?: LiteDriver; postgresUrl?: string }): string {
+  const dir = mkdtempSync(join(tmpdir(), `lite-${opts.driver ?? 'sqlite-postgres'}-`));
+  cpSync(join(defaultProjectDir, 'supabase'), join(dir, 'supabase'), {
+    recursive: true,
+    filter: (src) => !src.includes(join('supabase', '.temp')),
+  });
+  const cfgPath = join(dir, 'supabase/config.toml');
+  let cfg = readFileSync(cfgPath, 'utf8').replace(/^port = \d+$/m, `port = ${opts.port}`);
+  if (opts.driver && opts.driver !== 'sqlite-postgres') {
+    const url = opts.driver === 'pglite' ? 'file:./supabase/.temp/data' : opts.postgresUrl;
+    if (!url) throw new Error('driver postgres needs a database URL (LITE_POSTGRES_URL)');
+    cfg = cfg
+      .replace(/^driver = .*$/m, `driver = "${opts.driver}"`)
+      .replace(/^url = .*$/m, `url = "${url}"`);
+  }
+  writeFileSync(cfgPath, cfg);
+  return dir;
+}
+
 /**
  * Resets and starts a Lite project. Defaults to targets/lite on LITE_PORT; the upgrade
  * check passes a copy of that project with its own port.
@@ -99,8 +126,15 @@ export async function bootLite(opts: { projectDir?: string; port?: number } = {}
 
 if (isMain(import.meta.url)) {
   try {
-    const { child, url, key, version } = await bootLite();
-    console.log(`@supabase/lite ${version} on SQLite, listening on ${url} (seed checked)`);
+    // npm run lite -- --driver pglite --port 54420   (default: sqlite-postgres on 54400, in place)
+    const flag = (n: string) => (process.argv.includes(`--${n}`) ? process.argv[process.argv.indexOf(`--${n}`) + 1] : undefined);
+    const driver = (flag('driver') ?? 'sqlite-postgres') as LiteDriver;
+    const port = Number(flag('port') ?? LITE_PORT);
+    const copy = driver !== 'sqlite-postgres' || port !== LITE_PORT;
+    const projectDir = copy ? liteProjectCopy({ port, driver, postgresUrl: process.env.LITE_POSTGRES_URL }) : undefined;
+    const { child, url, key, version } = await bootLite({ projectDir, port });
+    const db = { 'sqlite-postgres': 'SQLite', pglite: 'PGlite', postgres: 'Postgres' }[driver] ?? driver;
+    console.log(`@supabase/lite ${version} on ${db}, listening on ${url} (seed checked)`);
     console.log(`TARGET_URL=${url}`);
     console.log(`TARGET_KEY=${key}`);
     for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => child.kill(sig));

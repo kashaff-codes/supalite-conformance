@@ -19,12 +19,11 @@
  * Writes results/upgrade-checks.json. Written up in docs/lite-findings.md.
  */
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { bootLite, liteCli, liteEnv, LITE_SECRET_KEY, liteVersion } from '../targets/lite-boot.ts';
+import { bootLite, liteCli, liteEnv, liteProjectCopy, LITE_SECRET_KEY, liteVersion } from '../targets/lite-boot.ts';
 import { LITE_PUBLISHABLE_KEY } from '../targets/config.ts';
 import { seed } from '../fixtures/gen-seed.ts';
 import { isMain } from '../src/isMain.ts';
@@ -54,17 +53,6 @@ const APP_ROWS: Row[] = [
 ];
 
 const client = (url: string, key: string) => createClient(url, key, { auth: { persistSession: false } });
-
-function copyProject(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'lite-upgrade-'));
-  cpSync(join(root, 'targets/lite/supabase'), join(dir, 'supabase'), {
-    recursive: true,
-    filter: (src) => !src.includes(`${join('supabase', '.temp')}`),
-  });
-  const cfg = join(dir, 'supabase/config.toml');
-  writeFileSync(cfg, readFileSync(cfg, 'utf8').replace(/^port = 54400$/m, `port = ${UPGRADE_LITE_PORT}`));
-  return dir;
-}
 
 /** The Supabase CLI the upgrade should drive: LITE_SUPABASE_CLI, else `supabase` on PATH, else the kit's pinned one. */
 function supabaseCli(): string {
@@ -173,7 +161,7 @@ const firstLines = (s: string, re: RegExp, n = 3) =>
 export async function runUpgradeChecks(opts: { keep?: boolean } = {}) {
   const checks: UpgradeCheck[] = [];
   const cli = supabaseCli();
-  const projectDir = copyProject();
+  const projectDir = liteProjectCopy({ port: UPGRADE_LITE_PORT });
   const localDir = join(projectDir, 'upgraded');
   mkdirSync(localDir, { recursive: true });
   const lite = await bootLite({ projectDir, port: UPGRADE_LITE_PORT });
@@ -245,6 +233,12 @@ export async function runUpgradeChecks(opts: { keep?: boolean } = {}) {
     detail: { output: up.output.split('\n').slice(-40).join('\n') },
   });
 
+  // The upgrade leaves its stack running, also when it fails part-way.
+  const stopStack = () => {
+    if (opts.keep) return;
+    const [cmd, ...args] = cli.split(/\s+/);
+    spawnSync(cmd!, [...args, 'stop', '--workdir', localDir, '--no-backup'], { encoding: 'utf8', timeout: 120_000 });
+  };
   const notRun = (id: string, title: string, expected: string) =>
     checks.push({ id, title, expected, observed: 'Not run: the upgrade did not complete.', pass: null });
   const status = up.status === 0 ? statusEnv(cli, localDir) : {};
@@ -255,6 +249,7 @@ export async function runUpgradeChecks(opts: { keep?: boolean } = {}) {
     notRun('U-6', 'New rows get new ids', '');
     notRun('U-7', 'Row-level security still applies', '');
     notRun('U-8', 'App answers after the upgrade match Supabase', '');
+    stopStack();
     return { checks, cli, upgrade: up };
   }
   const url = status.API_URL;
@@ -356,10 +351,7 @@ export async function runUpgradeChecks(opts: { keep?: boolean } = {}) {
       });
     }
   } finally {
-    if (!opts.keep) {
-      const [cmd, ...args] = cli.split(/\s+/);
-      spawnSync(cmd!, [...args, 'stop', '--workdir', localDir, '--no-backup'], { encoding: 'utf8', timeout: 120_000 });
-    }
+    stopStack();
   }
   return { checks, cli, upgrade: up };
 }
