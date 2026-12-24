@@ -165,7 +165,13 @@ After changing `fixtures/seed.json` or `fixtures/schema.pg.sql`, run `npm run se
 3. writes a summary table to the job summary and uploads `results/` as an artifact;
 4. on the default branch, publishes the report to GitHub Pages.
 
-The report header shows the versions tested (`@supabase/lite`, supabase-js, Supabase CLI, kit commit) so anyone can reproduce the results.
+The report is one static page, built from that run's data with nothing written by hand:
+
+- it opens with one real case, the supabase-js call and both answers side by side, then a short list of what the run found;
+- failing cases are grouped by cause, worst first, followed by the upgrade checks, the PGlite and Postgres backends and the CLI checks;
+- every case shows its call as written in `cases/*.ts`, both answers and the differences; passing cases are folded away;
+- the severity legend and the search filter the case list, and the filter is kept in the URL (`?hide=pass`, `?cat=auth`, `?q=…`), so a filtered view can be shared;
+- "Versions tested" lists `@supabase/lite`, supabase-js, the Supabase CLI and the kit commit, so anyone can reproduce the results.
 
 To turn on Pages once: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
@@ -194,6 +200,7 @@ src/
   defineCase.ts  runner.ts  normalize.ts  classify.ts
   normalize.test.ts  classify.test.ts   unit tests for the kit itself
   report/build.ts  report/template.html
+  report/calls.ts                each case's call, read from cases/*.ts for the report
 cases/01-filters.ts … 09-upgrade.ts
 cases/_rootCauses.ts             root-cause list the report groups failures by
 docs/lite-findings.md            the findings, one by one, with repro
