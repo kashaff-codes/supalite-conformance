@@ -129,16 +129,21 @@ jobs:
           echo "::group::Per-case outputs (reference vs target)"
           node -e 'for (const c of require("./results/results.json").cases) console.log(c.verdict.padEnd(5), c.id, "\n  REF", JSON.stringify(c.reference), "\n  TGT", JSON.stringify(c.target))'
           echo "::endgroup::"
-          # One annotation with every non-passing case, readable from the checks API.
+          # Annotations with every non-passing case, readable from the checks API
+          # (one per section: GitHub caps each at 4 KB).
           node -e '
-            const r = require("./results/results.json"); const t = r.totals;
-            const lines = r.cases.filter((c) => c.verdict !== "pass").map((c) => `${c.verdict} ${c.id} | REF ${JSON.stringify(c.reference)} | TGT ${JSON.stringify(c.target)}`.slice(0, 600));
-            let cli = []; try { cli = require("./results/cli-checks.json").checks.map((c) => `${c.pass ? "pass" : "FAIL"} ${c.id} ${c.observed}`); } catch {}
-            for (const d of ["pglite", "postgres"]) { try { const b = require(`./results/backends/${d}/results.json`); cli.push(`${d}: ${b.totals.pass}/${b.cases.length} pass | ` + b.cases.filter((c) => c.verdict !== "pass").map((c) => `${c.verdict} ${c.id} REF ${JSON.stringify(c.reference).slice(0, 120)} TGT ${JSON.stringify(c.target).slice(0, 120)}`).join(" || ").slice(0, 3000)); } catch {} }
-            try { cli.push(...require("./results/upgrade-checks.json").checks.map((c) => `${c.pass === null ? "skip" : c.pass ? "pass" : "FAIL"} ${c.id} ${c.observed}`.slice(0, 600))); } catch {}
-            const head = `${r.cases.length} cases: ${t.pass} pass, ${t.S1} S1, ${t.S2} S2, ${t.S3} S3, ${t.bug} bug, ${t.S4} S4 (${r.meta.versions["@supabase/lite"]})`;
-            const msg = [head, ...lines, ...cli].join("\n").replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
-            console.log(`::notice title=Conformance summary::${msg}`);'
+            const fs = require("fs"); const load = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+            const enc = (s) => s.slice(0, 3500).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+            const note = (title, lines) => lines.length && console.log(`::notice title=${title}::${enc(lines.join("\n"))}`);
+            const tot = (r) => { const t = r.totals; return `${r.cases.length} cases: ${t.pass} pass, ${t.S1} S1, ${t.S2} S2, ${t.S3} S3, ${t.bug} bug, ${t.S4} S4`; };
+            const bad = (r, n = 300) => r.cases.filter((c) => c.verdict !== "pass").map((c) => `${c.verdict} ${c.id} | REF ${JSON.stringify(c.reference)} | TGT ${JSON.stringify(c.target)}`.slice(0, n));
+            const r = load("results/results.json");
+            const cli = (load("results/cli-checks.json")?.checks ?? []).map((c) => `${c.pass ? "pass" : "FAIL"} ${c.id} ${c.observed}`);
+            note("Conformance summary", [`${tot(r)} (${r.meta.versions["@supabase/lite"]})`, ...bad(r, 600), ...cli]);
+            for (const d of ["pglite", "postgres"]) { const b = load(`results/backends/${d}/results.json`); if (b) note(`Backend ${d}`, [tot(b), ...bad(b, 450)]); }
+            const up = load("results/upgrade-checks.json");
+            if (up) note("Upgrade checks", up.checks.map((c) => `${c.pass === null ? "skip" : c.pass ? "pass" : "FAIL"} ${c.id} ${c.observed}`.slice(0, 700)));
+            for (const d of ["upgrade", "upgrade-repaired"]) { const u = load(`results/${d}/results.json`); if (u) note(`Cases on ${d}`, [tot(u), ...bad(u, 260)]); }'
 
       - uses: actions/upload-artifact@v4
         if: always()

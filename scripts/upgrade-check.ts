@@ -23,6 +23,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import postgres from 'postgres';
 import { bootLite, liteCli, liteEnv, liteProjectCopy, LITE_SECRET_KEY, liteVersion } from '../targets/lite-boot.ts';
 import { LITE_PUBLISHABLE_KEY } from '../targets/config.ts';
 import { seed } from '../fixtures/gen-seed.ts';
@@ -51,6 +52,9 @@ const APP_ROWS: Row[] = [
   { label: 'app-utc', qty: 0, at: '2024-03-10T10:30:00Z' },
   { label: 'app-feb30', due: '2024-02-30' },
 ];
+
+/** A user created the way an app creates one (auth.signUp on Lite), next to the seeded users. */
+const APP_USER = { email: 'carol@example.com', password: 'carol-password-1' };
 
 const client = (url: string, key: string) => createClient(url, key, { auth: { persistSession: false } });
 
@@ -101,8 +105,15 @@ async function visibleNotes(url: string, key: string, user?: { email: string; pa
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/;
 
 /** Same value after the upgrade? Timestamps are compared as instants; reprinting in UTC is not a change. */
+const canonical = (v: unknown): unknown =>
+  Array.isArray(v) ? v.map(canonical) : v && typeof v === 'object'
+    ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical((v as Row)[k])]))
+    : v;
+
 function sameValue(a: unknown, b: unknown): 'same' | 'reformatted' | 'changed' {
   if (JSON.stringify(a) === JSON.stringify(b)) return 'same';
+  // jsonb keeps keys in its own order; the object is the same.
+  if (a && b && typeof a === 'object' && typeof b === 'object' && JSON.stringify(canonical(a)) === JSON.stringify(canonical(b))) return 'reformatted';
   if (typeof a === 'string' && typeof b === 'string' && TIMESTAMP.test(a) && TIMESTAMP.test(b)) {
     return Date.parse(a) === Date.parse(b) ? 'reformatted' : 'changed';
   }
@@ -158,6 +169,32 @@ function statusEnv(cli: string, workdir: string): Record<string, string> {
 const firstLines = (s: string, re: RegExp, n = 3) =>
   s.split('\n').map((l) => l.trim()).filter((l) => re.test(l)).slice(0, n).join(' / ');
 
+/** Runs every conformance case with real Supabase (from .env) as reference and `url` as target. */
+function runCases(id: string, title: string, url: string, key: string, out: string): UpgradeCheck {
+  const outDir = join(root, 'results', out);
+  const run = spawnSync(process.execPath, ['--import', 'tsx', join(root, 'src/runner.ts'), '--out', outDir], {
+    cwd: root,
+    env: { ...process.env, TARGET_URL: url, TARGET_KEY: key, TARGET_LABEL: 'Supabase after lite upgrade', RUN_ID: `${id.toLowerCase()}${Date.now().toString(36)}` },
+    encoding: 'utf8',
+    timeout: 10 * 60_000,
+  });
+  const expected = 'Every conformance case passes against the upgraded project, as it would on a project created on Supabase.';
+  const file = join(outDir, 'results.json');
+  if (run.status === 2 || !existsSync(file)) {
+    return { id, title, expected, observed: 'Not run: no reference (start Supabase and run `npm run env`).', pass: null };
+  }
+  const r = JSON.parse(readFileSync(file, 'utf8'));
+  const failing = (r.cases as { id: string; verdict: string }[]).filter((c) => c.verdict !== 'pass');
+  return {
+    id,
+    title,
+    expected,
+    observed: failing.length ? `${r.totals.pass} of ${r.cases.length} pass; ${failing.map((c) => `${c.verdict} ${c.id}`).join(', ')}.` : `All ${r.cases.length} cases pass.`,
+    pass: failing.length === 0,
+    detail: { totals: r.totals, failing: failing.map((c) => c.id) },
+  };
+}
+
 export async function runUpgradeChecks(opts: { keep?: boolean } = {}) {
   const checks: UpgradeCheck[] = [];
   const cli = supabaseCli();
@@ -168,6 +205,7 @@ export async function runUpgradeChecks(opts: { keep?: boolean } = {}) {
   let before!: Snapshot;
   let liteAnon: unknown, liteAlice: unknown;
   let guard!: ReturnType<typeof upgrade>;
+  let appUserId = '';
   try {
     // 2. Write like an app: publishable key, one row per insert.
     const app = client(lite.url, LITE_PUBLISHABLE_KEY);
@@ -175,6 +213,9 @@ export async function runUpgradeChecks(opts: { keep?: boolean } = {}) {
       const { error } = await app.from('scratch').insert(row);
       if (error) throw new Error(`Lite refused app row ${row.label}: ${error.message}`);
     }
+    const { data: signedUp, error: signUpError } = await client(lite.url, LITE_PUBLISHABLE_KEY).auth.signUp(APP_USER);
+    if (signUpError || !signedUp.user) throw new Error(`Lite refused signUp for ${APP_USER.email}: ${signUpError?.message}`);
+    appUserId = signedUp.user.id;
 
     // 3. Upgrade with the impossible date still stored. The Supabase CLI is replaced by a
     //    guard that records any call, so nothing can start if Lite does not stop first.
@@ -249,6 +290,7 @@ export async function runUpgradeChecks(opts: { keep?: boolean } = {}) {
     notRun('U-6', 'New rows get new ids', '');
     notRun('U-7', 'Row-level security still applies', '');
     notRun('U-8', 'App answers after the upgrade match Supabase', '');
+    notRun('U-9', 'App answers after two one-line repairs', '');
     stopStack();
     return { checks, cli, upgrade: up };
   }
@@ -282,30 +324,41 @@ export async function runUpgradeChecks(opts: { keep?: boolean } = {}) {
     });
 
     // U-5
-    const signIn: string[] = [];
-    for (const u of seed.users) {
-      const { data, error } = await client(url, status.ANON_KEY).auth.signInWithPassword(u);
-      if (error || data.user?.id !== u.id) signIn.push(`${u.email}: ${error ? error.message : `id ${data.user?.id}`}`);
-    }
-    checks.push({
+    const users = [...seed.users.map((u) => ({ ...u, how: 'seeded' })), { ...APP_USER, id: appUserId, how: 'signUp on Lite' }];
+    const trySignIn = async () => {
+      const failed: string[] = [];
+      for (const u of users) {
+        const { data, error } = await client(url, status.ANON_KEY).auth.signInWithPassword({ email: u.email, password: u.password });
+        if (error || data.user?.id !== u.id) failed.push(`${u.email} (${u.how}): ${error ? error.message : `id ${data.user?.id}`}`);
+      }
+      return failed;
+    };
+    const signIn = await trySignIn();
+    const u5: UpgradeCheck = {
       id: 'U-5',
       title: 'Users sign in with the same passwords',
-      expected: 'Each user from Lite signs in with their password and keeps their id (sessions are not moved by a local upgrade).',
-      observed: signIn.length ? signIn.join('; ') : `All ${seed.users.length} users signed in with their ids.`,
+      expected: `Each user from Lite, seeded or created with signUp, signs in with their password and keeps their id (a local upgrade does not move sessions, so signing in again is expected).`,
+      observed: signIn.length ? signIn.join('; ') + '.' : `All ${users.length} users signed in with their ids.`,
       pass: signIn.length === 0,
-    });
+    };
+    checks.push(u5);
 
     // U-6
     const maxId = Math.max(0, ...before!.scratch!.map((r) => Number(r.id)));
-    const { data: inserted, error: insertError } = await admin.from('scratch').insert({ label: 'upgrade-new-row' }).select('id').single();
-    if (!insertError) await admin.from('scratch').delete().eq('label', 'upgrade-new-row');
-    checks.push({
+    const tryInsert = async () => {
+      const { data, error } = await admin.from('scratch').insert({ label: 'upgrade-new-row' }).select('id').single();
+      if (!error) await admin.from('scratch').delete().eq('label', 'upgrade-new-row');
+      return { id: data ? Number((data as Row).id) : null, error };
+    };
+    const ins = await tryInsert();
+    const u6: UpgradeCheck = {
       id: 'U-6',
       title: 'New rows get new ids',
-      expected: `An insert without an id gets one above the migrated ids (UPGRADE.md: sequences are reset). Highest migrated id in scratch: ${maxId}.`,
-      observed: insertError ? `Insert failed: ${insertError.code} ${insertError.message}` : `Got id ${inserted!.id}.`,
-      pass: !insertError && Number(inserted!.id) > maxId,
-    });
+      expected: `An insert without an id gets one above the migrated ids (UPGRADE.md: sequences are reset after the data). Highest migrated id in scratch: ${maxId}.`,
+      observed: ins.error ? `Insert failed: ${ins.error.code} ${ins.error.message}.` : `Got id ${ins.id}.`,
+      pass: !ins.error && ins.id! > maxId,
+    };
+    checks.push(u6);
 
     // U-7
     const anon = await visibleNotes(url, status.ANON_KEY);
@@ -320,35 +373,37 @@ export async function runUpgradeChecks(opts: { keep?: boolean } = {}) {
     });
 
     // U-8: the conformance cases, reference = real Supabase, target = the upgraded project.
-    const outDir = join(root, 'results/upgrade');
-    const run = spawnSync(process.execPath, ['--import', 'tsx', join(root, 'src/runner.ts'), '--out', outDir], {
-      cwd: root,
-      env: { ...process.env, TARGET_URL: url, TARGET_KEY: status.ANON_KEY, TARGET_LABEL: 'Supabase after lite upgrade', RUN_ID: `up${Date.now().toString(36)}` },
-      encoding: 'utf8',
-      timeout: 10 * 60_000,
-    });
-    const resultsFile = join(outDir, 'results.json');
-    if (run.status === 2 || !existsSync(resultsFile)) {
-      checks.push({
-        id: 'U-8',
-        title: 'App answers after the upgrade match Supabase',
-        expected: 'Every conformance case passes against the upgraded project.',
-        observed: 'Not run: no reference (start Supabase and run `npm run env`).',
-        pass: null,
-      });
+    checks.push(runCases('U-8', 'App answers after the upgrade match Supabase', url, status.ANON_KEY, 'upgrade'));
+
+    // Diagnosis: apply the smallest repair for U-5 and U-6 directly in the upgraded
+    // database, then try again. A repair that works confirms the cause.
+    if (status.DB_URL && (u5.pass === false || u6.pass === false)) {
+      const db = postgres(status.DB_URL, { max: 1, onnotice: () => {} });
+      try {
+        if (u5.pass === false) {
+          const rows = await db`select email, instance_id::text as instance_id from auth.users order by email`;
+          const nullIds = rows.filter((r) => r.instance_id === null).length;
+          await db`update auth.users set instance_id = '00000000-0000-0000-0000-000000000000' where instance_id is null`;
+          const again = await trySignIn();
+          u5.observed += ` auth.users.instance_id is NULL for ${nullIds} of ${rows.length} users (GoTrue looks users up by instance_id = 00000000-0000-0000-0000-000000000000). After setting it: ${again.length ? again.join('; ') : `all ${users.length} sign in`}.`;
+          u5.detail = { users: rows, afterRepair: again };
+        }
+        if (u6.pass === false) {
+          const cols = await db`select table_name, column_name from information_schema.columns
+            where table_schema = 'public' and is_identity = 'YES' order by table_name`;
+          for (const c of cols) {
+            await db.unsafe(`select setval(pg_get_serial_sequence('public.${c.table_name}', '${c.column_name}'), coalesce((select max("${c.column_name}") from public."${c.table_name}"), 1))`);
+          }
+          const again = await tryInsert();
+          u6.observed += ` The ${cols.length} id columns are identity columns (generated by default as identity), which Lite does not reset. After setval on them: ${again.error ? `still fails: ${again.error.message}` : `insert gets id ${again.id}`}.`;
+          u6.detail = { identityColumns: cols, afterRepair: again };
+        }
+      } finally {
+        await db.end();
+      }
+      checks.push(runCases('U-9', 'App answers after those two repairs', url, status.ANON_KEY, 'upgrade-repaired'));
     } else {
-      const r = JSON.parse(readFileSync(resultsFile, 'utf8'));
-      const failing = (r.cases as { id: string; verdict: string }[]).filter((c) => c.verdict !== 'pass');
-      checks.push({
-        id: 'U-8',
-        title: 'App answers after the upgrade match Supabase',
-        expected: 'Every conformance case passes against the upgraded project, as it would on a project created on Supabase.',
-        observed: failing.length
-          ? `${r.totals.pass} of ${r.cases.length} pass; ${failing.map((c) => `${c.verdict} ${c.id}`).join(', ')}.`
-          : `All ${r.cases.length} cases pass.`,
-        pass: failing.length === 0,
-        detail: { totals: r.totals, failing },
-      });
+      checks.push({ id: 'U-9', title: 'App answers after those two repairs', expected: '', observed: 'Not needed: sign-in and new ids worked.', pass: null });
     }
   } finally {
     stopStack();
