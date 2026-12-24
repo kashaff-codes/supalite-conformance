@@ -32,6 +32,10 @@ The 16 failing cases trace to **9 distinct root causes**. The ones behind S1 (si
 
 Also: database errors come back as `500` with code `SUP` instead of `400`/`409` with the Postgres code (6 cases, S3), and a timestamp in the form Postgres prints (`2024-03-10 08:00:00+00`) is rejected (bug). Two `lite db reset` problems are checked separately: a policy written `using (is_public)` cannot be loaded, and a seed that fails is reported as `Database reset.` with exit code 0. [`docs/lite-findings.md`](docs/lite-findings.md) has each one with the call, both answers and the likely cause.
 
+**Upgrading to Supabase.** `lite upgrade --target local` moves a Lite project to a local Supabase, and the kit then checks the upgraded project ([run #40](https://github.com/kashaff-codes/supalite-conformance/actions/runs/51675397780)). Schema, policies and all 30 rows arrive intact, and a value Postgres would reject stops the upgrade before anything is created. But **no user can sign in afterwards** (`instance_id` and GoTrue's token columns are left NULL), and **the first inserts collide with migrated ids** (identity-column sequences are not reset). With those two repaired by hand, all 83 cases pass on the upgraded project.
+
+**Lite on PGlite and Postgres.** The same cases on Lite's two Postgres backends: 78 and 79 of 83 pass. What remains is in Lite's API layer: `numeric` comes back as a number or a string depending on the value (`3.25` but `"4.50"`), and timestamps in Postgres's text format instead of PostgREST's ISO 8601.
+
 **Before this:** the kit first tested the earlier prototype, [`olirice/supabase-lite`](https://github.com/olirice/supabase-lite) at `bf041d0`: 33 of 81 passing, 15 S1, 48 failures from 22 root causes (see [Upstream](#upstream)). That version of the kit is commit [`75197bc`](https://github.com/kashaff-codes/supalite-conformance/tree/75197bc).
 
 ## What it is
@@ -138,6 +142,7 @@ npm run env                        # writes .env with the reference URL and key 
 npm run lite                       # target: Lite on http://127.0.0.1:54400 (leave running)
 npm run conformance                # in a second terminal: prints a pass/S1–S4 table
 npm run cli-checks                 # the `lite db reset` checks
+npm run upgrade-check              # lite upgrade to a second local Supabase, then checks it
 npm run report                     # site/index.html
 ```
 
@@ -147,6 +152,8 @@ No Docker? `npm run conformance -- --target-only` runs every case against Lite a
 
 Other flags: `--only <text>` runs cases whose id contains the text; `--fail-on S1` exits non-zero if any S1 (or worse) is found.
 
+**Other Lite backends:** `npm run lite -- --driver pglite --port 54420` starts the same project on PGlite; `--driver postgres` also needs `LITE_POSTGRES_URL` (an empty Postgres database). Then `TARGET_URL=http://127.0.0.1:54420 npm run conformance -- --out results/backends/pglite`.
+
 After changing `fixtures/seed.json` or `fixtures/schema.pg.sql`, run `npm run seed`, then `npx supabase db reset`; `npm run lite` reloads Lite by itself.
 
 ## CI and the report
@@ -154,7 +161,7 @@ After changing `fixtures/seed.json` or `fixtures/schema.pg.sql`, run `npm run se
 [`.github/workflows/conformance.yml`](.github/workflows/conformance.yml) runs on every push, on pull requests, weekly, and on demand. It:
 
 1. installs the pinned Supabase CLI with `supabase/setup-cli` and runs `supabase start`, skipping services the kit does not use (studio, storage, realtime, edge runtime, logflare, vector, imgproxy, postgres-meta);
-2. starts Lite, runs the cases and the CLI checks, builds the report;
+2. starts Lite, runs the cases, the CLI checks, the upgrade check and the cases on PGlite and Postgres, builds the report;
 3. writes a summary table to the job summary and uploads `results/` as an artifact;
 4. on the default branch, publishes the report to GitHub Pages.
 
@@ -181,6 +188,7 @@ fixtures/
 supabase/                        reference project; migration and seed.sql are generated
 scripts/
   cli-checks.ts                  `lite db reset` checks
+  upgrade-check.ts               `lite upgrade --target local`, then rows, sign-in, RLS, ids and all cases
   write-env.ts                   `npm run env`
 src/
   defineCase.ts  runner.ts  normalize.ts  classify.ts
@@ -196,8 +204,8 @@ docs/reference-sources.md        PostgREST (Haskell) / GoTrue (Go) code behind e
 ## Scope
 
 - In scope: PostgREST data API (`supabase.from(...)`), GoTrue email/password auth, RLS.
-- Also checked: `lite db reset` with the migration and seed (`npm run cli-checks`).
-- Not yet: Storage (experimental in Lite), `lite upgrade`, Lite's PGlite and Postgres backends. Realtime and Edge Functions are not in Lite yet.
+- Also checked: `lite db reset` with the migration and seed (`npm run cli-checks`), `lite upgrade --target local` (`npm run upgrade-check`), and every case on Lite's PGlite and Postgres backends.
+- Not yet: the hosted `lite upgrade` target (it creates a real Supabase project), Storage (experimental in Lite). Realtime and Edge Functions are not in Lite yet.
 - No fixes to Lite live here. This repo only measures.
 - No compatibility percentage is claimed. The report lists what was measured, case by case.
 

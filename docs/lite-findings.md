@@ -6,6 +6,7 @@ What this kit found when it sent the same supabase-js calls to **Supabase** (`su
 - Result: **67 of 83 cases pass**. 16 differ: 8 silent wrong data (S1), 1 wrong format (S2), 6 wrong error format (S3), 1 loud bug. Plus 2 problems in `lite db reset`.
 - Every item below gives the call, what Supabase answered, what Lite answered, and where the difference comes from. Lite's source is not public, so causes are inferred from its own docs ([STATUS.md](https://unpkg.com/@supabase/lite@0.11.0/STATUS.md), [LIMITATIONS.md](https://unpkg.com/@supabase/lite@0.11.0/LIMITATIONS.md)) and from probing it.
 - Reproduce: `npm ci && npx supabase start && npm run env`, then `npm run lite` and `npm run conformance`; `npm run cli-checks` for the CLI items.
+- Also checked, in [CI run #40](https://github.com/kashaff-codes/supalite-conformance/actions/runs/51675397780): **`lite upgrade`** to a local Supabase ([below](#lite-upgrade)), and **Lite on PGlite and on Postgres** ([below](#lite-on-pglite-and-postgres)).
 
 For scale: the same kit against the earlier prototype, `olirice/supabase-lite`, passed 33 of 81. The official Lite fixes case-sensitive `like`, NULL ordering, booleans, RLS `WITH CHECK`, upsert, nested embedding, `!inner`, `->>`, casts, `Prefer` on writes, 206 for partial pages, refresh tokens, and GoTrue's user shape and error codes.
 
@@ -86,6 +87,8 @@ supabase.from('scratch').insert({ label: 'x', due: '2024-02-30' })
 
 Lite checks `date` columns with `date(x) IS NOT NULL` (STATUS.md). SQLite's `date('2024-02-30')` returns `2024-03-01`, not NULL, so the check passes and the invalid text is stored. Postgres refuses that value, so the row cannot be moved to Supabase as it is. Checking `date(x) = x` would reject it.
 
+`lite upgrade` does catch it: its rehearsal on PGlite fails on that row and stops before anything is created (U-2 below), and `lite upgrade --dry-run` names the row and says how to fix it. Until then, the app has been storing and showing the date.
+
 ### 7. `textSearch` finds nothing where Postgres finds a match (documented as partial)
 
 ```js
@@ -138,7 +141,110 @@ create policy t_read on public.t for select to anon using (is_public);
 
 With a seed row Lite rejects (item 8), `lite db reset` prints `Seed warning: Error: Seed failed and was rolled back: …`, then `Database reset.`, and exits `0`. The tables are empty. The Supabase CLI stops with an error when `seed.sql` fails. Scripts and CI that check the exit code carry on with an empty database; the kit's own boot script checks row counts for this reason.
 
+## `lite upgrade`
+
+Checked by `npm run upgrade-check`. It follows the test plan in Lite's own [UPGRADE.md](https://unpkg.com/@supabase/lite@0.11.0/UPGRADE.md) ("run the app's tests against Supalite, run `lite upgrade --target local`, point the same tests at the upgraded project"):
+
+1. A copy of the kit's Lite project gets rows written through the API, and a user created with `auth.signUp`, as an app would.
+2. `lite upgrade --target local --force --no-migrate-sessions` moves it to a second local Supabase stack (Supabase CLI 2.119.0).
+3. Every row, sign-in, RLS, new inserts and all 83 cases are checked on the upgraded project, with real Supabase as the reference.
+
+| | Check | Result |
+|---|---|---|
+| U-1 | Readiness report row counts | ✗ every app table listed as `0 rows` |
+| U-2 | A value Postgres rejects stops the upgrade first | ✓ stopped in rehearsal, nothing created |
+| U-3 | Upgrade completes | ✓ about 55 s |
+| U-4 | Every row arrives unchanged | ✓ all 30 rows; timestamps reprinted in UTC, same instant |
+| U-5 | Users sign in with their passwords | ✗ **no user can sign in** |
+| U-6 | New rows get new ids | ✗ **first insert into each table fails** |
+| U-7 | RLS still applies | anon ✓; signed-in user not testable (U-5) |
+| U-8 | All cases on the upgraded project | 71 of 83 pass; the 12 failures are U-5 and U-6 |
+| U-9 | All cases after repairing U-5 and U-6 by hand | ✓ **83 of 83 pass** |
+
+So the upgrade moves schema, policies and data faithfully, and two problems stand between it and a working app.
+
+### U-5. After the upgrade, no user can sign in
+
+Every user gets `Invalid login credentials`: the two seeded users and the one created with `signUp` on Lite. Two things are missing from the `auth.users` rows the upgrade writes:
+
+1. **`instance_id` is NULL.** Lite's `auth.users` has no `instance_id` column, and the upgrade copies the columns Lite has. GoTrue looks a user up by `instance_id = '00000000-0000-0000-0000-000000000000'`, so it finds no one. After setting it, sign-in fails with `Database error querying schema` instead.
+2. **Token columns are NULL**: `confirmation_token`, `recovery_token`, `email_change`, `email_change_token_new`, `email_change_token_current`, `phone_change`, `phone_change_token`, `reauthentication_token`. GoTrue reads these as plain strings, so a NULL makes the query fail. Users GoTrue creates itself have `''` there.
+
+With both set (`instance_id` to the nil UUID, the token columns to `''`), all three users sign in with their passwords and keep their ids, and every auth and RLS case passes (U-9). The bcrypt hashes Lite stores are accepted as they are.
+
+Possible fix: when writing `auth.users` for Supabase, add `instance_id = '00000000-0000-0000-0000-000000000000'` and `coalesce(…, '')` for those columns. The hosted target builds its inserts with the same function, so it likely has the same problem; only the local target was tested here.
+
+### U-6. After the upgrade, inserts collide with the migrated ids
+
+```js
+// after the upgrade; scratch holds ids 1–3
+supabase.from('scratch').insert({ label: 'new' })
+// → 409 23505 duplicate key value violates unique constraint "scratch_pkey"
+```
+
+UPGRADE.md says sequences are reset after the data is copied. The reset only covers columns whose default starts with `nextval(` or whose type is `serial`/`bigserial`/`smallserial`. An **identity column** (`id bigint generated by default as identity`) is neither, so its sequence stays at 1. Identity columns are what Supabase's Table Editor creates, and what the kit's schema uses for every table. After `setval(pg_get_serial_sequence(…), max(id))` on the six identity columns, the insert gets id 4.
+
+The failure also hides itself: each failed insert moves the sequence on by one, so once it passes the highest id, inserts start working again. An app sees a run of "duplicate key" errors right after the upgrade, as many as there are rows in the table.
+
+Possible fix: include columns where `information_schema.columns.is_identity = 'YES'` in the reset (`pg_get_serial_sequence` already works for them).
+
+### U-1. The readiness report lists every app table as empty
+
+```
+Readiness Report
+  auth — users: 3  sessions: …
+  tables:
+    auth.users: 3 rows
+    public.people: 0 rows        (has 10)
+    public.scratch: 0 rows       (has 3)
+```
+
+On SQLite, Lite names auth tables `"auth.users"` but app tables plain `people`. The readiness step counts `SELECT COUNT(*) FROM "public.people"`, which fails; the error is swallowed and the count shown as 0. The same failure skips readiness's per-row checks (invalid UUIDs, unparseable timestamps, `varchar` overflow) for every app table. The separate shim audit (`--dry-run`) and the rehearsal still run, which is why the impossible date is caught. Someone reading the report before upgrading is told their data is empty.
+
+### Smaller notes
+
+- `lite upgrade --target local` needs the `postgres` npm package (an optional peer dependency of Lite). Without it the upgrade fails with `Driver 'postgres' selected but 'postgres' is not installed` about a minute in, after it has started the Supabase stack. UPGRADE.md does not mention it.
+- `jsonb` objects come back with keys in Postgres's order (`{"tags":…,"team":…}` instead of as written). That is normal for `jsonb` and not a change in value.
+
+## Lite on PGlite and Postgres
+
+Lite can also run on PGlite (Postgres in WASM, `driver = "pglite"`) or a Postgres server (`driver = "postgres"`, here the `postgres:17` image). Its docs say that on these, features "work exactly as they would on hosted Supabase". The kit runs the same migration, seed and 83 cases on both (`npm run lite -- --driver pglite --port 54420`), with real Supabase as the reference.
+
+| Lite database | pass | S1 | S2 | S3 |
+|---|---:|---:|---:|---:|
+| SQLite (default) | 67 | 8 | 1 | 6 |
+| PGlite | 78 | 1 | 3 | 1 |
+| Postgres 17 | 79 | 0 | 3 | 1 |
+
+Real Postgres fixes items 1–7 and the error codes. What remains comes from Lite's API layer, not from a database, so it shows up on both:
+
+### P-1. `numeric` comes back as a number or a string, depending on the value
+
+```js
+supabase.from('people').select('id, rating').order('id')   // rating numeric(6,2)
+```
+
+| Supabase | Lite on PGlite / Postgres |
+|---|---|
+| `4.5`, `3.25`, `null`, `2`, `1.1` | `"4.50"`, `3.25`, `null`, `"2.00"`, `"1.10"` |
+
+Lite's Postgres type parser keeps a numeric as a JSON number only if printing the number gives back the same text: `"3.25"` does, `"4.50"` (→ `4.5`) does not, so it stays a string. One column then holds both types: `rating.toFixed(1)` works on one row and throws on the next, and `a.rating + b.rating` concatenates. PostgREST always returns a number. (On SQLite this case passes.)
+
+Possible fix: always return a number, as PostgREST does.
+
+### P-2. timestamptz is returned in Postgres's text format
+
+Supabase returns `2024-03-10T08:00:00+00:00` (PostgREST builds JSON in Postgres, which uses ISO 8601); Lite on PGlite/Postgres returns `2024-03-10 08:00:00+00`, Postgres's text output. Both parse to the same instant in JS, but string comparisons, snapshot tests and anything that matches the format differ. Cases `types.timestamptz.format` and `writes.timestamptz.postgres-text-format` (S2).
+
+### P-3. A filter PostgREST cannot parse becomes a Postgres error
+
+`.or('(id.eq)')` gives `400 PGRST100` ("failed to parse logic tree") on Supabase. On PGlite/Postgres Lite passes an empty value to Postgres and returns `400 22P02` (invalid input for bigint). On SQLite the same call returns `200 []` (item 5). Lite's filter parser accepts it on every backend.
+
+### P-4. PGlite sorts text by byte order
+
+On PGlite, `order('name')` gives the byte order of item 2 (ALICE, Alice, …, alice). PGlite runs with the `C` collation; Supabase uses `en_US.UTF-8`. On the Postgres 17 image the order matches Supabase. Worth a line in the docs' backend comparison, since it is a silent difference between "PGlite" and "hosted Supabase".
+
 ## Not tested yet
 
-- `lite upgrade` end to end (move a project to Supabase and compare answers before and after). Items 1, 6 and 8 are the values most likely to break it.
-- The PGlite and Postgres backends of Lite, Storage (`EXPERIMENTAL_STORAGE`), and the Vite plugin.
+- The hosted `lite upgrade` target (needs a Supabase account and creates a project), and `--migrate-sessions`.
+- Storage (`EXPERIMENTAL_STORAGE`) and the Vite plugin.
