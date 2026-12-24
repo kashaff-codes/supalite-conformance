@@ -69,7 +69,13 @@ jobs:
       - name: Start reference (supabase start, only Postgres + PostgREST + GoTrue + Kong)
         timeout-minutes: 10
         run: |
-          supabase start -x studio,storage-api,realtime,edge-runtime,logflare,vector,imgproxy,postgres-meta
+          start() { supabase start -x studio,storage-api,realtime,edge-runtime,logflare,vector,imgproxy,postgres-meta 2>&1 | tee start.log; return "${PIPESTATUS[0]}"; }
+          # 54322 is inside Linux's ephemeral port range, so an outgoing connection on the
+          # runner can hold it for a moment. Retry once for that error only.
+          if ! start; then
+            grep -q 'address already in use' start.log || exit 1
+            supabase stop --no-backup; sleep 10; start
+          fi
           npm run env   # writes .env from `supabase status`, same as on a laptop
 
       - name: Start target (@supabase/lite on SQLite, :54400; checks the seed loaded)
