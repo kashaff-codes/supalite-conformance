@@ -43,6 +43,10 @@ export interface UpgradeCheck {
   /** What happened, in one or two lines. */
   observed: string;
   pass: boolean | null; // null: not run, because an earlier step failed
+  /** When it fails: what that means, in a few words (shown in the report's summary). */
+  finding?: string;
+  /** Real but small: shown in its section, left out of the report's summary. */
+  minor?: boolean;
   detail?: unknown;
 }
 
@@ -260,6 +264,8 @@ export async function runUpgradeChecks(opts: { keep?: boolean } = {}) {
   const wrong = TABLES.filter((t) => reported[t] !== before[t]!.length);
   checks.unshift({
     id: 'U-1',
+    finding: 'the readiness report lists every app table as empty',
+    minor: true,
     title: 'The readiness report shows how many rows each table will move',
     expected: 'Each public table is listed with its row count, as the auth tables are.',
     observed: wrong.length
@@ -342,6 +348,7 @@ export async function runUpgradeChecks(opts: { keep?: boolean } = {}) {
     const signIn = await trySignIn();
     const u5: UpgradeCheck = {
       id: 'U-5',
+      finding: 'no user can sign in',
       title: 'Users sign in with the same passwords',
       expected: `Each user from Lite, seeded or created with signUp, signs in with their password and keeps their id (a local upgrade does not move sessions, so signing in again is expected).`,
       observed: signIn.length ? signIn.join('; ') + '.' : `All ${users.length} users signed in with their ids.`,
@@ -359,6 +366,7 @@ export async function runUpgradeChecks(opts: { keep?: boolean } = {}) {
     const ins = await tryInsert();
     const u6: UpgradeCheck = {
       id: 'U-6',
+      finding: 'the first inserts fail with duplicate ids',
       title: 'New rows get new ids',
       expected: `An insert without an id gets one above the migrated ids (UPGRADE.md: sequences are reset after the data). Highest migrated id in scratch: ${maxId}.`,
       observed: ins.error ? `Insert failed: ${ins.error.code} ${ins.error.message}.` : `Got id ${ins.id}.`,

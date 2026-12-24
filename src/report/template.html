@@ -46,7 +46,6 @@
       --s2: #f5a35c;   --s2-bg: #3e2814;
       --s3: #e6c84f;   --s3-bg: #393010;
       --s4: #a9b6cc;   --s4-bg: #262c37;
-    --bug: #f08cc0;  --bug-bg: #3d1a2d;
       --bug: #f08cc0;  --bug-bg: #3d1a2d;
       --kit: #c4a3ef;  --kit-bg: #2f2340;
       --unv: #a3a39d;  --unv-bg: #2a2a28;
@@ -61,7 +60,6 @@
     --s2: #f5a35c;   --s2-bg: #3e2814;
     --s3: #e6c84f;   --s3-bg: #393010;
     --s4: #a9b6cc;   --s4-bg: #262c37;
-    --bug: #f08cc0;  --bug-bg: #3d1a2d;
     --kit: #c4a3ef;  --kit-bg: #2f2340;
     --unv: #a3a39d;  --unv-bg: #2a2a28;
     color-scheme: dark;
@@ -140,6 +138,72 @@
   #backends-table { table-layout: auto; }
   #backends-table th:not(:last-child), #backends-table td:not(:last-child) { white-space: nowrap; width: 1%; padding-right: 14px; }
   #backends-table td:last-child { line-height: 1.9; }
+
+  /* Findings summary: what was found, before any numbers. */
+  .findings { margin: 26px 0 6px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--s1); border-radius: 10px; }
+  .findings h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+  .findings ul { margin: 0; padding-left: 18px; }
+  .findings li { margin: 4px 0; font-size: 15.5px; line-height: 1.45; }
+  .findings li a { color: inherit; text-decoration-color: var(--border); text-underline-offset: 3px; }
+  .findings li a:hover { text-decoration-color: currentColor; }
+  .findings .num { font-variant-numeric: tabular-nums; font-weight: 650; }
+  .findings .bad { color: var(--s1); font-weight: 600; }
+
+  /* Versions: one compact line; folded on phones. */
+  .vdet { margin-top: 16px; }
+  .vdet > summary { cursor: pointer; color: var(--muted); font-size: 13px; width: max-content; }
+  .vdet .versions { margin-top: 8px; gap: 6px; }
+  .vdet .versions span { padding: 2px 7px; font-size: 12px; }
+
+  /* Severity tiles: smaller than before; zero counts recede. */
+  .tiles { margin: 16px 0 10px; gap: 8px; }
+  .tile { padding: 10px 12px; }
+  .tile .n { font-size: 24px; }
+  .tile.zero { opacity: .55; }
+  .tile.zero[aria-pressed="false"] { opacity: .3; }
+
+  /* Upgrade checklist */
+  .checks { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+  .checks > li { border-bottom: 1px solid var(--border); }
+  .checks > li:last-child { border-bottom: 0; }
+  .chk { display: grid; grid-template-columns: 22px 44px minmax(0, 15rem) minmax(0, 1fr); gap: 4px 10px; align-items: baseline; padding: 9px 14px; font-size: 13.5px; }
+  details > summary.chk { cursor: pointer; list-style: none; }
+  details > summary.chk::-webkit-details-marker { display: none; }
+  details[open] > summary.chk { border-bottom: 1px dashed var(--border); }
+  .chk .mark { font-weight: 700; text-align: center; }
+  .chk .mark.ok { color: var(--pass); } .chk .mark.no { color: var(--s1); } .chk .mark.na { color: var(--muted); }
+  .chk .cid { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
+  .chk .ctitle { font-weight: 600; }
+  .chk .cres { color: var(--muted); overflow-wrap: anywhere; }
+  .chk .more { color: var(--accent); white-space: nowrap; font-size: 12.5px; }
+  .chk-body { padding: 8px 14px 12px 90px; font-size: 13px; }
+  .chk-body p { margin: 0 0 6px; overflow-wrap: anywhere; }
+
+  /* Passing cases fold */
+  .passing-fold { margin-top: 18px; }
+  .passing-fold > summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; width: max-content; max-width: 100%; }
+  .passing-fold[open] > summary { margin-bottom: 4px; }
+
+  @media (max-width: 760px) {
+    .findings li { font-size: 14.5px; }
+    .tile .m { display: none; }
+    .chk { grid-template-columns: 22px minmax(0, 1fr); }
+    .chk .cid { display: none; }
+    .chk .ctitle, .chk .cres, .chk .more { grid-column: 2; }
+    .chk-body { padding-left: 46px; }
+    /* Backends table becomes one small card per database. */
+    #backends-table thead { display: none; }
+    #backends-table, #backends-table tbody, #backends-table tr, #backends-table td { display: block; width: auto !important; }
+    #backends-table tr { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 10px 12px; margin-bottom: 8px; }
+    #backends-table td { border: 0; padding: 2px 0; white-space: normal !important; }
+    #backends-table td:first-child { font-weight: 600; font-family: var(--sans); font-size: 14px; }
+    #backends-table td.cnt { display: inline-block; margin-right: 12px; }
+    #backends-table td.cnt::before { content: attr(data-label) " "; color: var(--muted); font-family: var(--sans); }
+    #backends-table td:last-child { margin-top: 6px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
+  }
 </style>
 </head>
 <body>
@@ -148,8 +212,13 @@
     <h1>Supabase Lite conformance</h1>
     <p>The same supabase-js calls, sent to real Supabase (Postgres) and to Supabase Lite (@supabase/lite on SQLite). Every difference is classified by how much it hurts an app.</p>
     <p class="disclaimer">Community project. Not affiliated with or endorsed by Supabase. This page reports what was measured, nothing more.</p>
-    <div class="versions" id="versions"></div>
+    <details class="vdet" id="vdet"><summary>Versions tested</summary><div class="versions" id="versions"></div></details>
   </header>
+
+  <section class="findings" aria-label="What was found" id="findings" hidden>
+    <h2>What this run found</h2>
+    <ul id="findings-list"></ul>
+  </section>
 
   <section aria-label="Summary">
     <div class="tiles" id="tiles"></div>
@@ -163,10 +232,10 @@
     <div class="rc-list" id="rc-list"></div>
   </section>
 
-  <section aria-label="CLI checks" id="cli-section" hidden>
-    <h2 class="sec">Migrations and seed (<code>lite db reset</code>)</h2>
-    <p class="sec-note">Not API calls: a tiny project is loaded with the Lite CLI and compared with what Postgres and the Supabase CLI do. Exact files in <code>results/cli-checks.json</code>; written up in <code>docs/lite-findings.md</code>.</p>
-    <div class="rc-list" id="cli-list"></div>
+  <section aria-label="Upgrade checks" id="upgrade-section" hidden>
+    <h2 class="sec">Upgrading to Supabase (<code>lite upgrade</code>)</h2>
+    <p class="sec-note">A copy of the Lite project gets rows written the way an app writes them, then <code>lite upgrade --target local</code> moves it to a local Supabase. Then every row, sign-in, RLS and all the cases on this page are checked again on the upgraded project. <span id="upgrade-versions"></span> Details in <code>results/upgrade-checks.json</code>; written up in <code>docs/lite-findings.md</code>.</p>
+    <ul class="checks" id="upgrade-list"></ul>
   </section>
 
   <section aria-label="Backends" id="backends-section" hidden>
@@ -175,13 +244,13 @@
     <table class="diffs" id="backends-table"><thead><tr><th>Lite database</th><th>pass</th><th>S1</th><th>S2</th><th>S3</th><th>bug</th><th>S4</th><th>Differences</th></tr></thead><tbody></tbody></table>
   </section>
 
-  <section aria-label="Upgrade checks" id="upgrade-section" hidden>
-    <h2 class="sec">Upgrading to Supabase (<code>lite upgrade</code>)</h2>
-    <p class="sec-note">A copy of the Lite project gets rows written the way an app writes them, then <code>lite upgrade --target local</code> moves it to a local Supabase. Then every row, sign-in, RLS and all the cases above are checked again on the upgraded project. Details in <code>results/upgrade-checks.json</code>; written up in <code>docs/lite-findings.md</code>.</p>
-    <div class="rc-list" id="upgrade-list"></div>
+  <section aria-label="CLI checks" id="cli-section" hidden>
+    <h2 class="sec">Migrations and seed (<code>lite db reset</code>)</h2>
+    <p class="sec-note">Not API calls: a tiny project is loaded with the Lite CLI and compared with what Postgres and the Supabase CLI do. Exact files in <code>results/cli-checks.json</code>; written up in <code>docs/lite-findings.md</code>.</p>
+    <div class="rc-list" id="cli-list"></div>
   </section>
 
-  <h2 class="sec">Cases</h2>
+  <h2 class="sec" id="cases">Cases</h2>
 
   <div class="controls">
     <input id="q" type="search" placeholder="Filter by id or description" aria-label="Filter cases">
@@ -242,6 +311,7 @@
   }
   vbox.append(el('span', {}, 'run ', el('b', { text: new Date(meta.generatedAt).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' })));
   if (meta.mode !== 'differential') vbox.append(el('span', {}, el('b', { text: 'target-only run: no reference, nothing classified' })));
+  document.getElementById('vdet').open = window.matchMedia('(min-width: 761px)').matches;
 
   // Tiles
   const totals = R.totals;
@@ -256,7 +326,7 @@
     ['pass', 'Pass', 'Identical after normalization.'],
   ];
   for (const [key, title, meaning] of tileDefs) {
-    const t = el('button', { class: 'tile ' + key, type: 'button', 'aria-pressed': 'true' },
+    const t = el('button', { class: 'tile ' + key + (totals[key] ? '' : ' zero'), type: 'button', 'aria-pressed': 'true' },
       el('div', { class: 'n', text: String(totals[key] || 0) }),
       el('div', { class: 't', text: (key === 'pass' || key === 'bug' ? '' : key + ' · ') + title }),
       el('div', { class: 'm', text: meaning }));
@@ -328,8 +398,8 @@
     const tb = document.querySelector('#backends-table tbody');
     const NAME = { pglite: 'PGlite', postgres: 'Postgres 17' };
     const row = (name, t, total, diffs) => tb.append(el('tr', {},
-      el('td', { text: name }), el('td', { text: `${t.pass} / ${total}` }),
-      ...['S1', 'S2', 'S3', 'bug', 'S4'].map((k) => el('td', { text: String(t[k] || 0) })), diffs));
+      el('td', { text: name }), el('td', { class: 'cnt', 'data-label': 'pass', text: `${t.pass} / ${total}` }),
+      ...['S1', 'S2', 'S3', 'bug', 'S4'].map((k) => el('td', { class: 'cnt', 'data-label': k, text: String(t[k] || 0) })), diffs));
     row('SQLite (default, above)', R.totals, R.cases.length, el('td', { text: 'see root causes above' }));
     for (const b of R.backends) {
       const td = el('td');
@@ -347,13 +417,65 @@
   const up = R.upgradeChecks;
   if (up && up.checks && up.checks.length) {
     document.getElementById('upgrade-section').hidden = false;
+    document.getElementById('upgrade-versions').textContent = `@supabase/lite ${up.liteVersion}, Supabase CLI ${up.supabaseCli}.`;
     const list = document.getElementById('upgrade-list');
+    // First sentence as the one-line result; the rest is evidence, shown on request.
+    const split = (t) => { const m = /^(.{8,160}?[.;])\s+(.+)$/s.exec(t); return m ? [m[1].replace(/;$/, '.'), m[2]] : [t, '']; };
     for (const c of up.checks) {
-      const label = c.pass === null ? 'not run' : c.pass ? 'pass' : 'bug';
-      list.append(el('div', { class: 'rc', id: c.id },
-        el('h3', {}, el('span', { class: 'badge b-' + (c.pass === null ? 'unverified' : c.pass ? 'pass' : 'bug'), text: label }), el('span', {}, c.id + ' · ', inline(c.title))),
-        c.expected ? el('p', {}, el('b', { text: 'Expected: ' }), inline(c.expected)) : null,
-        el('p', {}, el('b', { text: `Lite ${up.liteVersion} → Supabase CLI ${up.supabaseCli}: ` }), inline(c.observed))));
+      const [mark, cls] = c.pass === null ? ['–', 'na'] : c.pass ? ['✓', 'ok'] : ['✗', 'no'];
+      // A failing check leads with what it means; the raw observation goes under "details".
+      const lead = c.pass === false && c.finding;
+      const [first, rest] = lead ? [c.finding.charAt(0).toUpperCase() + c.finding.slice(1) + '.', c.observed] : split(c.observed);
+      const line = (tag) => el(tag, { class: 'chk' },
+        el('span', { class: 'mark ' + cls, text: mark, 'aria-label': c.pass === null ? 'not run' : c.pass ? 'pass' : 'fail' }),
+        el('span', { class: 'cid', text: c.id }),
+        el('span', { class: 'ctitle' }, inline(c.title)),
+        el('span', { class: 'cres' }, inline(first), rest || c.expected ? el('span', { class: 'more', text: '  details' }) : null));
+      if (rest || c.expected) {
+        const body = el('div', { class: 'chk-body' });
+        if (rest) body.append(el('p', {}, inline(rest)));
+        if (c.expected) body.append(el('p', {}, el('b', { text: 'Expected: ' }), inline(c.expected)));
+        list.append(el('li', { id: c.id }, el('details', {}, line('summary'), body)));
+      } else {
+        list.append(el('li', { id: c.id }, line('div')));
+      }
+    }
+  }
+
+  // What this run found: one sentence per area, built from the data above.
+  {
+    const items = [];
+    const n = R.cases.length;
+    if (meta.mode === 'differential' && n) {
+      const li = el('li', {}, el('a', { href: '#rc-section' },
+        'On SQLite, Lite\'s default, ', el('span', { class: 'num', text: `${totals.pass} of ${n}` }), ' supabase-js calls answer as Supabase does.',
+        totals.S1 ? ' ' : '', totals.S1 ? el('span', { class: 'bad', text: `${totals.S1} return wrong data with no error.` }) : null));
+      items.push(li);
+    }
+    if (up && up.checks) {
+      const found = up.checks.filter((c) => c.pass === false && c.finding && !c.minor).map((c) => c.finding);
+      const fixed = up.checks.find((c) => c.id === 'U-9' && c.pass === true);
+      if (found.length) {
+        const said = found.length === 1 ? found[0] : found.slice(0, -1).join(', ') + ' and ' + found[found.length - 1];
+        items.push(el('li', {}, el('a', { href: '#upgrade-section' },
+          'After ', el('code', { text: 'lite upgrade' }), ' to Supabase, ', el('span', { class: 'bad', text: said + '.' }),
+          fixed ? ` With those repaired by hand, all ${n} cases pass.` : '')));
+      } else if (up.checks.every((c) => c.pass !== false)) {
+        items.push(el('li', {}, el('a', { href: '#upgrade-section' }, 'After ', el('code', { text: 'lite upgrade' }), ' to Supabase, every check passes.')));
+      }
+    }
+    if (R.backends && R.backends.length) {
+      const NAME = { pglite: 'PGlite', postgres: 'Postgres' };
+      const parts = R.backends.map((b) => `${NAME[b.driver] || b.driver} ${b.totals.pass} of ${b.total}`);
+      items.push(el('li', {}, el('a', { href: '#backends-section' }, 'On Lite\'s Postgres backends: ', el('span', { class: 'num', text: parts.join(', ') }), '.')));
+    }
+    if (cli && cli.checks) {
+      const bad = cli.checks.filter((c) => !c.pass);
+      if (bad.length) items.push(el('li', {}, el('a', { href: '#cli-section' }, el('code', { text: 'lite db reset' }), ': ', bad.map((c) => c.title.charAt(0).toLowerCase() + c.title.slice(1)).join('; ') + '.')));
+    }
+    if (items.length) {
+      document.getElementById('findings').hidden = false;
+      document.getElementById('findings-list').append(...items);
     }
   }
 
@@ -404,19 +526,37 @@
       (!needle || c.id.toLowerCase().includes(needle) || c.why.toLowerCase().includes(needle)));
     document.getElementById('count').textContent = `${shown.length} of ${R.cases.length} cases`;
     if (!shown.length) { list.append(el('div', { class: 'empty', text: 'No cases match.' })); return; }
-    for (const c of cats) {
-      const items = shown.filter((x) => x.category === c)
-        .sort((a, b) => ORDER.indexOf(a.verdict) - ORDER.indexOf(b.verdict) || a.id.localeCompare(b.id));
-      if (!items.length) continue;
-      list.append(el('h2', { class: 'cat', text: `${catName(c)} · ${items.length}` }));
-      for (const it of items) list.append(caseNode(it));
+    const byCat = (cases, into) => {
+      for (const c of cats) {
+        const items = cases.filter((x) => x.category === c)
+          .sort((a, b) => ORDER.indexOf(a.verdict) - ORDER.indexOf(b.verdict) || a.id.localeCompare(b.id));
+        if (!items.length) continue;
+        into.append(el('h2', { class: 'cat', text: `${catName(c)} · ${items.length}` }));
+        for (const it of items) into.append(caseNode(it));
+      }
+    };
+    const passing = shown.filter((c) => c.verdict === 'pass');
+    const rest = shown.filter((c) => c.verdict !== 'pass');
+    byCat(rest, list);
+    if (passing.length) {
+      // Passing cases fold away unless they are all that is shown or a search is typed.
+      const fold = el('details', { class: 'passing-fold', id: 'passing' }, el('summary', { text: `Show ${passing.length} passing case${passing.length === 1 ? '' : 's'}` }));
+      byCat(passing, fold);
+      fold.open = !rest.length || !!needle;
+      list.append(fold);
     }
     openHash();
   }
   function openHash() {
     if (!location.hash) return;
     const t = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-    if (t && t.tagName === 'DETAILS') { t.open = true; t.scrollIntoView({ block: 'start' }); }
+    if (!t) return;
+    const fold = t.closest('.passing-fold');
+    if (fold) fold.open = true;
+    if (t.tagName === 'DETAILS') t.open = true;
+    const inner = t.querySelector(':scope > details');
+    if (inner) inner.open = true;
+    if (t.tagName === 'DETAILS' || inner) t.scrollIntoView({ block: 'start' });
   }
   window.addEventListener('hashchange', openHash);
   render();
