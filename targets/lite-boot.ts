@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { LITE_PORT, LITE_PUBLISHABLE_KEY } from './config.ts';
-import { expectedCounts, seed } from '../fixtures/gen-seed.ts';
+import { expectedCounts, seed, sequenceResets } from '../fixtures/gen-seed.ts';
 import { isMain } from '../src/isMain.ts';
 
 const defaultProjectDir = fileURLToPath(new URL('./lite/', import.meta.url));
@@ -93,6 +93,11 @@ export function liteProjectCopy(opts: { port: number; driver?: LiteDriver; postg
     cfg = cfg
       .replace(/^driver = .*$/m, `driver = "${opts.driver}"`)
       .replace(/^url = .*$/m, `url = "${url}"`);
+  }
+  if (opts.driver === 'pglite' || opts.driver === 'postgres') {
+    // On a Postgres driver the identity sequences need the same setval as the reference.
+    const seedPath = join(dir, 'supabase/seed.sql');
+    writeFileSync(seedPath, `${readFileSync(seedPath, 'utf8')}\n-- Added for the ${opts.driver} driver:\n${sequenceResets()}\n`);
   }
   writeFileSync(cfgPath, cfg);
   return dir;

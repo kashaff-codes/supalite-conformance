@@ -53,6 +53,12 @@ const APP_ROWS: Row[] = [
   { label: 'app-feb30', due: '2024-02-30' },
 ];
 
+/** auth.users columns GoTrue scans into Go strings (NULL is an error there). */
+const TOKEN_COLUMNS = [
+  'confirmation_token', 'recovery_token', 'email_change_token_new', 'email_change',
+  'email_change_token_current', 'phone_change', 'phone_change_token', 'reauthentication_token',
+];
+
 /** A user created the way an app creates one (auth.signUp on Lite), next to the seeded users. */
 const APP_USER = { email: 'carol@example.com', password: 'carol-password-1' };
 
@@ -290,7 +296,7 @@ export async function runUpgradeChecks(opts: { keep?: boolean } = {}) {
     notRun('U-6', 'New rows get new ids', '');
     notRun('U-7', 'Row-level security still applies', '');
     notRun('U-8', 'App answers after the upgrade match Supabase', '');
-    notRun('U-9', 'App answers after two one-line repairs', '');
+    notRun('U-9', 'App answers after those repairs', '');
     stopStack();
     return { checks, cli, upgrade: up };
   }
@@ -386,7 +392,21 @@ export async function runUpgradeChecks(opts: { keep?: boolean } = {}) {
           await db`update auth.users set instance_id = '00000000-0000-0000-0000-000000000000' where instance_id is null`;
           const again = await trySignIn();
           u5.observed += ` auth.users.instance_id is NULL for ${nullIds} of ${rows.length} users (GoTrue looks users up by instance_id = 00000000-0000-0000-0000-000000000000). After setting it: ${again.length ? again.join('; ') : `all ${users.length} sign in`}.`;
-          u5.detail = { users: rows, afterRepair: again };
+          let third: string[] | undefined;
+          let nullTokens: Row[] = [];
+          if (again.length) {
+            // GoTrue reads these token columns as plain strings, so NULL fails the query.
+            const present = (await db`select column_name from information_schema.columns
+              where table_schema = 'auth' and table_name = 'users' and column_name in ${db(TOKEN_COLUMNS)}`).map((r) => r.column_name as string);
+            nullTokens = (await db.unsafe(
+              `select email, ${present.map((c) => `(${c} is null) as "${c}"`).join(', ')} from auth.users where instance_id is not null order by email`,
+            )) as Row[];
+            await db.unsafe(`update auth.users set ${present.map((c) => `${c} = coalesce(${c}, '')`).join(', ')}`);
+            third = await trySignIn();
+            const cols = present.filter((c) => nullTokens.some((r) => r[c] === true));
+            u5.observed += ` NULL in ${cols.join(', ')} for users from Lite. After setting those to '': ${third.length ? third.join('; ') : `all ${users.length} sign in`}.`;
+          }
+          u5.detail = { users: rows, afterInstanceId: again, nullTokens, afterTokens: third };
         }
         if (u6.pass === false) {
           const cols = await db`select table_name, column_name from information_schema.columns
@@ -401,9 +421,9 @@ export async function runUpgradeChecks(opts: { keep?: boolean } = {}) {
       } finally {
         await db.end();
       }
-      checks.push(runCases('U-9', 'App answers after those two repairs', url, status.ANON_KEY, 'upgrade-repaired'));
+      checks.push(runCases('U-9', 'App answers after those repairs', url, status.ANON_KEY, 'upgrade-repaired'));
     } else {
-      checks.push({ id: 'U-9', title: 'App answers after those two repairs', expected: '', observed: 'Not needed: sign-in and new ids worked.', pass: null });
+      checks.push({ id: 'U-9', title: 'App answers after those repairs', expected: '', observed: 'Not needed: sign-in and new ids worked.', pass: null });
     }
   } finally {
     stopStack();

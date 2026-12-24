@@ -52,17 +52,23 @@ export function inserts(side: Side, data: Seed = seed): string {
     const values = rows.map((r) => `  (${cols.map((c) => literal(r[c] ?? null)).join(', ')})`);
     out.push(`INSERT INTO public.${table} (${cols.join(', ')}) VALUES\n${values.join(',\n')};`);
   }
-  if (side === 'reference') {
-    // Explicit ids do not advance identity sequences; move them past the seed.
-    for (const table of Object.keys(data.tables)) {
-      out.push(
-        `SELECT setval(pg_get_serial_sequence('public.${table}', 'id'), ` +
-          `greatest((SELECT coalesce(max(id), 0) FROM public.${table}), 1), ` +
-          `(SELECT count(*) > 0 FROM public.${table}));`,
-      );
-    }
-  }
+  if (side === 'reference') out.push(sequenceResets(data));
   return out.join('\n\n') + '\n';
+}
+
+/**
+ * Explicit ids do not advance identity sequences on Postgres; move them past the seed.
+ * Also appended by targets/lite-boot.ts when Lite runs on PGlite or Postgres.
+ */
+export function sequenceResets(data: Seed = seed): string {
+  return Object.keys(data.tables)
+    .map(
+      (table) =>
+        `SELECT setval(pg_get_serial_sequence('public.${table}', 'id'), ` +
+        `greatest((SELECT coalesce(max(id), 0) FROM public.${table}), 1), ` +
+        `(SELECT count(*) > 0 FROM public.${table}));`,
+    )
+    .join('\n\n');
 }
 
 /** Fixed-uuid users for GoTrue, so RLS cases see the same auth.uid() on both sides. */
