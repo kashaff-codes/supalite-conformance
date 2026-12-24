@@ -2,7 +2,7 @@
 
 What this kit found when it sent the same supabase-js calls to **Supabase** (`supabase start`: Postgres, PostgREST v16.4, GoTrue v2.197.0) and to **@supabase/lite 0.11.0** on SQLite (`driver = "sqlite-postgres"`), both loaded from the same migration and seed.
 
-- Run: [CI run #32](https://github.com/kashaff-codes/supalite-conformance/actions/runs/51662094895), supabase-js 2.117.2, Supabase CLI 2.119.0, Node 22.
+- Run: [CI run #33](https://github.com/kashaff-codes/supalite-conformance/actions/runs/51662759399), supabase-js 2.117.2, Supabase CLI 2.119.0, Node 22.
 - Result: **67 of 83 cases pass**. 16 differ: 8 silent wrong data (S1), 1 wrong format (S2), 6 wrong error format (S3), 1 loud bug. Plus 2 problems in `lite db reset`.
 - Every item below gives the call, what Supabase answered, what Lite answered, and where the difference comes from. Lite's source is not public, so causes are inferred from its own docs ([STATUS.md](https://unpkg.com/@supabase/lite@0.11.0/STATUS.md), [LIMITATIONS.md](https://unpkg.com/@supabase/lite@0.11.0/LIMITATIONS.md)) and from probing it.
 - Reproduce: `npm ci && npx supabase start && npm run env`, then `npm run lite` and `npm run conformance`; `npm run cli-checks` for the CLI items.

@@ -12,7 +12,7 @@ By Kashaf Fatima · [GitHub](https://github.com/kashaff-codes) · [LinkedIn](htt
 
 The [report](https://kashaff-codes.github.io/supalite-conformance/) always shows the latest run on the default branch, with the versions it tested. Every run is listed under [Actions → conformance](https://github.com/kashaff-codes/supalite-conformance/actions/workflows/conformance.yml), and each run's job summary has the same table.
 
-Snapshot from [CI run #32](https://github.com/kashaff-codes/supalite-conformance/actions/runs/51662094895) (`@supabase/lite` 0.11.0 on SQLite, supabase-js 2.117.2, Supabase CLI 2.119.0), 83 cases:
+Snapshot from [CI run #33](https://github.com/kashaff-codes/supalite-conformance/actions/runs/51662759399) (`@supabase/lite` 0.11.0 on SQLite, supabase-js 2.117.2, Supabase CLI 2.119.0), 83 cases:
 
 | pass | S1 | S2 | S3 | bug | S4 |
 |---:|---:|---:|---:|---:|---:|
