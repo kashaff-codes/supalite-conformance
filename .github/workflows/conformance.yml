@@ -64,10 +64,11 @@ jobs:
       - name: Start target (@supabase/lite on SQLite, :54400; checks the seed loaded)
         run: |
           nohup npm run lite > lite.log 2>&1 &
+          pid=$!
           for i in $(seq 1 90); do
-            grep -q '^TARGET_URL=' lite.log && { cat lite.log; exit 0; }
-            pgrep -f lite-boot > /dev/null || break
             sleep 1
+            grep -q '^TARGET_URL=' lite.log && { cat lite.log; exit 0; }
+            kill -0 "$pid" 2>/dev/null || break
           done
           cat lite.log; exit 1
 

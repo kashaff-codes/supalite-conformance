@@ -80,7 +80,7 @@ export function runCliChecks(): CliCheck[] {
       observed:
         r.status === 0
           ? 'Loaded.'
-          : `lite db reset failed (exit ${r.status}: ${lastLine(r.output).replace(/^x\s+/, "")}). The same policy written as \`using (is_public = true)\` ${control.status === 0 ? 'loads' : 'also fails'}.`,
+          : `lite db reset failed (exit ${r.status}: ${lastLine(r.output).replace(/^[^\w]+/, "")}). The same policy written as \`using (is_public = true)\` ${control.status === 0 ? 'loads' : 'also fails'}.`,
       pass: r.status === 0,
       migration,
       seed: '',
