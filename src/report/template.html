@@ -16,14 +16,22 @@
 <meta name="twitter:title" content="Supabase Lite conformance report">
 <meta name="twitter:description" content="The same supabase-js calls against Supabase (Postgres) and Supabase Lite (@supabase/lite on SQLite). Every difference classified by severity and grouped by root cause.">
 <style>
+  /*
+   * Design notes. Subject: a differential test report; readers want to see what breaks, then check the evidence.
+   * The one bold thing: "one call, two answers" at the top, built from the run's data.
+   * Everything else is a ruled list, the way a test runner prints results. Colour means severity and nothing else
+   * (links are ink, not green: green means pass). System type for prose; monospace only for code, ids and values.
+   * No motion: the only movement is a section opening because someone opened it.
+   */
   :root {
-    --bg: #fbfbfa;
+    --bg: #fcfcfb;
     --surface: #ffffff;
-    --surface-2: #f3f3f1;
-    --text: #1c1c1a;
-    --muted: #6b6b66;
-    --border: #e4e4e0;
-    --accent: #1f7a5a;
+    --surface-2: #f2f2ef;
+    --ink: #1b1b19;
+    --muted: #5f5f59;
+    --rule: #e2e2dd;
+    --code-bg: #f4f4f1;
+    --focus: #1d4fd8;
     --pass: #1f7a5a;     --pass-bg: #e3f3ec;
     --s1: #b4232f;       --s1-bg: #fbe5e6;
     --s2: #b55a0c;       --s2-bg: #fcebd9;
@@ -31,16 +39,16 @@
     --s4: #4f5d75;       --s4-bg: #e6e9ef;
     --bug: #a3246b;      --bug-bg: #f8e1ee;
     --kit: #6b3fa0;      --kit-bg: #efe6f8;
-    --unv: #6b6b66;      --unv-bg: #ececea;
-    --code-bg: #f5f5f2;
+    --unv: #5f5f59;      --unv-bg: #ececea;
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
     --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --r: 6px;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #141413; --surface: #1c1c1b; --surface-2: #242422; --text: #ececea; --muted: #a3a39d;
-      --border: #33332f; --accent: #4cc39a; --code-bg: #20201e;
+      --bg: #141413; --surface: #1b1b1a; --surface-2: #242422; --ink: #ececea; --muted: #a6a6a0;
+      --rule: #33332f; --code-bg: #20201e; --focus: #8fb0ff;
       --pass: #5fd0a6; --pass-bg: #173528;
       --s1: #ff7b84;   --s1-bg: #43191d;
       --s2: #f5a35c;   --s2-bg: #3e2814;
@@ -48,13 +56,13 @@
       --s4: #a9b6cc;   --s4-bg: #262c37;
       --bug: #f08cc0;  --bug-bg: #3d1a2d;
       --kit: #c4a3ef;  --kit-bg: #2f2340;
-      --unv: #a3a39d;  --unv-bg: #2a2a28;
+      --unv: #a6a6a0;  --unv-bg: #2a2a28;
       color-scheme: dark;
     }
   }
   :root[data-theme="dark"] {
-    --bg: #141413; --surface: #1c1c1b; --surface-2: #242422; --text: #ececea; --muted: #a3a39d;
-    --border: #33332f; --accent: #4cc39a; --code-bg: #20201e;
+    --bg: #141413; --surface: #1b1b1a; --surface-2: #242422; --ink: #ececea; --muted: #a6a6a0;
+    --rule: #33332f; --code-bg: #20201e; --focus: #8fb0ff;
     --pass: #5fd0a6; --pass-bg: #173528;
     --s1: #ff7b84;   --s1-bg: #43191d;
     --s2: #f5a35c;   --s2-bg: #3e2814;
@@ -62,204 +70,232 @@
     --s4: #a9b6cc;   --s4-bg: #262c37;
     --bug: #f08cc0;  --bug-bg: #3d1a2d;
     --kit: #c4a3ef;  --kit-bg: #2f2340;
-    --unv: #a3a39d;  --unv-bg: #2a2a28;
+    --unv: #a6a6a0;  --unv-bg: #2a2a28;
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans); }
-  a { color: var(--accent); }
-  code, pre { font-family: var(--mono); font-size: 12.5px; }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 32px 16px 64px; }
-  header h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
-  header p { margin: 0; color: var(--muted); max-width: 70ch; }
-  .disclaimer { font-size: 13px; margin-top: 8px !important; }
-  .versions { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 8px; }
-  .versions span { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; font-size: 12.5px; color: var(--muted); }
-  .versions b { color: var(--text); font-weight: 600; font-family: var(--mono); font-size: 12px; }
-  .tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin: 28px 0 10px; }
-  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; cursor: pointer; text-align: left; font: inherit; color: inherit; display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start; }
-  .tile[aria-pressed="false"] { opacity: .45; }
-  .tile .n { font-size: 30px; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
-  .tile .t { font-weight: 600; font-size: 13px; margin-top: 2px; }
-  .tile .m { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
-  .tile.pass .n { color: var(--pass); } .tile.S1 .n { color: var(--s1); } .tile.S2 .n { color: var(--s2); }
-  .tile.S3 .n { color: var(--s3); } .tile.S4 .n { color: var(--s4); } .tile.bug .n { color: var(--bug); }
-  .bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--surface-2); margin: 6px 0 8px; }
+  html, body { overflow-x: clip; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans); }
+  a { color: inherit; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
+  a:hover { text-decoration-color: currentColor; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
+  code, pre, .mono { font-family: var(--mono); font-size: 0.86em; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 40px 20px 72px; }
+  h1, h2, h3 { font-weight: 600; letter-spacing: -0.01em; }
+  .muted { color: var(--muted); }
+  /* Linked targets land below the sticky search bar. */
+  [id] { scroll-margin-top: 72px; }
+
+  /* Opening */
+  header h1 { font-size: 32px; line-height: 1.15; margin: 0 0 8px; overflow-wrap: break-word; }
+  .lede { font-size: 17px; margin: 0; max-width: 62ch; }
+  .disclaimer { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+
+  /* The signature: one call, two answers */
+  .signature { margin: 28px 0 0; border: 1px solid var(--rule); border-radius: var(--r); background: var(--surface); }
+  .sig-call { margin: 0; padding: 14px 18px; border-bottom: 1px solid var(--rule); font-size: 15px; overflow-x: auto; white-space: pre; }
+  .sig-sides { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .sig-side { padding: 14px 18px 16px; min-width: 0; }
+  .sig-side + .sig-side { border-left: 1px solid var(--rule); background: var(--s1-bg); }
+  .sig-side.v-S2 { background: var(--s2-bg); } .sig-side.v-S3 { background: var(--s3-bg); } .sig-side.v-bug { background: var(--bug-bg); }
+  .sig-who { font-size: 13px; color: var(--muted); }
+  .sig-status { font-family: var(--mono); font-size: 40px; font-weight: 600; line-height: 1.1; margin: 4px 0 6px; font-variant-numeric: tabular-nums; }
+  .sig-body { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+  .sig-why { margin: 0; padding: 12px 18px; border-top: 1px solid var(--rule); font-size: 14px; }
+
+  /* What this run found */
+  .findings { margin: 32px 0 0; }
+  .findings h2 { font-size: 20px; margin: 0 0 8px; }
+  .findings ul { margin: 0; padding-left: 20px; max-width: 78ch; }
+  .findings li { margin: 6px 0; font-size: 16px; }
+  .findings .num { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .findings .bad { color: var(--s1); font-weight: 600; }
+
+  /* Severity bar and its legend (the legend filters the case list) */
+  .severity { margin: 32px 0 0; }
+  .bar { display: flex; height: 12px; border-radius: 3px; overflow: hidden; background: var(--surface-2); }
   .bar i { display: block; height: 100%; }
-  .note { color: var(--muted); font-size: 13.5px; margin: 0 0 24px; }
-  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 8px 0 14px; position: sticky; top: 0; background: var(--bg); padding: 10px 0; z-index: 2; }
-  .controls input, .controls select { font: inherit; font-size: 14px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
-  .controls input { flex: 1 1 220px; min-width: 0; }
-  .controls .count { color: var(--muted); font-size: 13px; margin-left: auto; }
-  h2.cat { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 0 8px; font-weight: 600; }
-  .case { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; }
-  .case > summary { list-style: none; cursor: pointer; padding: 11px 14px; display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 4px 12px; align-items: baseline; }
-  .case > summary::-webkit-details-marker { display: none; }
-  .case[open] > summary { border-bottom: 1px solid var(--border); }
-  .id { font-family: var(--mono); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
-  .why { grid-column: 2; color: var(--muted); font-size: 13.5px; }
-  .first { grid-column: 2; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
-  .badge { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 2px 7px; border-radius: 5px; text-align: center; letter-spacing: .02em; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+  .legend button { font: inherit; font-size: 14px; color: var(--ink); background: none; border: 1px solid transparent; border-radius: var(--r); padding: 3px 8px 3px 6px; cursor: pointer; display: inline-flex; gap: 7px; align-items: baseline; }
+  .legend button:hover { border-color: var(--rule); }
+  .legend button[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
+  .legend button[aria-pressed="false"] .key { opacity: .35; }
+  .legend .key { width: 10px; height: 10px; border-radius: 2px; display: inline-block; align-self: center; }
+  .legend b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .legend .zero { color: var(--muted); }
+  .sev-help { margin: 6px 0 0; font-size: 13.5px; }
+  .sev-help > summary { cursor: pointer; color: var(--muted); width: max-content; }
+  .sev-help dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 8px 0 0; max-width: 78ch; }
+  .sev-help dt { font-weight: 600; } .sev-help dd { margin: 0; color: var(--muted); }
+
+  /* Sections */
+  h2.sec { font-size: 20px; margin: 48px 0 4px; }
+  .sec-note { color: var(--muted); font-size: 14px; margin: 0 0 14px; max-width: 75ch; }
+  .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+  .rows > li { border-bottom: 1px solid var(--rule); min-width: 0; }
+
+  .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 6px; border-radius: 4px; text-align: center; font-family: var(--mono); line-height: 1.5; }
   .b-pass { color: var(--pass); background: var(--pass-bg); } .b-S1 { color: var(--s1); background: var(--s1-bg); }
   .b-S2 { color: var(--s2); background: var(--s2-bg); } .b-S3 { color: var(--s3); background: var(--s3-bg); }
   .b-S4 { color: var(--s4); background: var(--s4-bg); } .b-bug { color: var(--bug); background: var(--bug-bg); } .b-kit-error { color: var(--kit); background: var(--kit-bg); }
   .b-unverified { color: var(--unv); background: var(--unv-bg); }
-  .gap { display: inline-block; font-size: 11px; color: var(--s4); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; margin-left: 6px; font-family: var(--sans); font-weight: 500; }
-  .body { padding: 12px 14px 16px; }
-  .body p { margin: 0 0 10px; font-size: 13.5px; overflow-wrap: anywhere; }
-  table.diffs { width: 100%; border-collapse: collapse; margin: 6px 0 14px; table-layout: fixed; }
-  table.diffs th, table.diffs td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; font-size: 12.5px; }
-  table.diffs th { color: var(--muted); font-weight: 600; font-size: 12px; }
-  table.diffs td { font-family: var(--mono); overflow-wrap: anywhere; }
-  .sides { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
-  .sides > div { min-width: 0; }
-  .sides h4 { margin: 0 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
-  .sides pre { margin: 0; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; overflow: auto; max-height: 340px; }
-  .empty { color: var(--muted); padding: 30px 0; text-align: center; }
-  h2.sec { font-size: 18px; margin: 34px 0 4px; }
-  .sec-note { color: var(--muted); font-size: 13.5px; margin: 0 0 12px; max-width: 75ch; }
-  .rc-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; }
-  .rc { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 11px 14px; min-width: 0; }
-  .rc h3 { margin: 0 0 4px; font-size: 14px; display: flex; gap: 8px; align-items: baseline; }
-  .rc p { margin: 0 0 6px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-  .rc .rc-ref { font-size: 12px; }
-  .rc .rc-ref a { font-family: var(--mono); font-size: 11.5px; }
-  .rc .chips { display: flex; flex-wrap: wrap; gap: 4px; }
-  .rc .chips a { font-family: var(--mono); font-size: 11.5px; text-decoration: none; background: var(--surface-2); border-radius: 4px; padding: 1px 6px; color: var(--text); overflow-wrap: anywhere; }
-  .rc .chips a:hover { text-decoration: underline; }
-  .rc-count { font-size: 12px; color: var(--muted); font-weight: 500; margin-left: auto; white-space: nowrap; }
-  footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
-  @media (max-width: 760px) {
-    .tiles { grid-template-columns: repeat(2, 1fr); }
-    .sides { grid-template-columns: 1fr; }
-    .case > summary { grid-template-columns: minmax(0, 1fr); }
-    .case > summary .badge { justify-self: start; }
-    .why, .first { grid-column: 1; }
-  }
-  #backends-table { table-layout: auto; }
-  #backends-table th:not(:last-child), #backends-table td:not(:last-child) { white-space: nowrap; width: 1%; padding-right: 14px; }
-  #backends-table td:last-child { line-height: 1.9; }
 
-  /* Findings summary: what was found, before any numbers. */
-  .findings { margin: 26px 0 6px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--s1); border-radius: 10px; }
-  .findings h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
-  .findings ul { margin: 0; padding-left: 18px; }
-  .findings li { margin: 4px 0; font-size: 15.5px; line-height: 1.45; }
-  .findings li a { color: inherit; text-decoration-color: var(--border); text-underline-offset: 3px; }
-  .findings li a:hover { text-decoration-color: currentColor; }
-  .findings .num { font-variant-numeric: tabular-nums; font-weight: 650; }
-  .findings .bad { color: var(--s1); font-weight: 600; }
+  /* Root causes */
+  .rc { display: grid; grid-template-columns: 56px minmax(0, 1fr) max-content; gap: 2px 12px; padding: 14px 0; }
+  .rc .badge { justify-self: start; align-self: start; margin-top: 2px; }
+  .rc h3 { margin: 0; font-size: 16px; grid-column: 2; }
+  .rc .count { grid-column: 3; grid-row: 1; color: var(--muted); font-size: 13.5px; white-space: nowrap; }
+  .rc p { grid-column: 2 / 4; margin: 2px 0 0; font-size: 14px; max-width: 80ch; overflow-wrap: anywhere; }
+  .rc .refs { color: var(--muted); font-size: 13.5px; }
+  .rc .cases { font-size: 13.5px; }
+  .rc .cases a { font-family: var(--mono); font-size: 12.5px; }
 
-  /* Versions: one compact line; folded on phones. */
-  .vdet { margin-top: 16px; }
-  .vdet > summary { cursor: pointer; color: var(--muted); font-size: 13px; width: max-content; }
-  .vdet .versions { margin-top: 8px; gap: 6px; }
-  .vdet .versions span { padding: 2px 7px; font-size: 12px; }
-
-  /* Severity tiles: smaller than before; zero counts recede. */
-  .tiles { margin: 16px 0 10px; gap: 8px; }
-  .tile { padding: 10px 12px; }
-  .tile .n { font-size: 24px; }
-  .tile.zero { opacity: .55; }
-  .tile.zero[aria-pressed="false"] { opacity: .3; }
-
-  /* Upgrade checklist */
-  .checks { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
-  .checks > li { border-bottom: 1px solid var(--border); }
-  .checks > li:last-child { border-bottom: 0; }
-  .chk { display: grid; grid-template-columns: 22px 44px minmax(0, 15rem) minmax(0, 1fr); gap: 4px 10px; align-items: baseline; padding: 9px 14px; font-size: 13.5px; }
+  /* Checklists: upgrade and CLI */
+  .chk { display: grid; grid-template-columns: 22px 44px minmax(0, 15rem) minmax(0, 1fr); gap: 2px 12px; align-items: baseline; padding: 10px 0; font-size: 14px; }
   details > summary.chk { cursor: pointer; list-style: none; }
   details > summary.chk::-webkit-details-marker { display: none; }
-  details[open] > summary.chk { border-bottom: 1px dashed var(--border); }
   .chk .mark { font-weight: 700; text-align: center; }
   .chk .mark.ok { color: var(--pass); } .chk .mark.no { color: var(--s1); } .chk .mark.na { color: var(--muted); }
   .chk .cid { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
   .chk .ctitle { font-weight: 600; }
-  .chk .cres { color: var(--muted); overflow-wrap: anywhere; }
-  .chk .more { color: var(--accent); white-space: nowrap; font-size: 12.5px; }
-  .chk-body { padding: 8px 14px 12px 90px; font-size: 13px; }
-  .chk-body p { margin: 0 0 6px; overflow-wrap: anywhere; }
+  .chk .cres { overflow-wrap: anywhere; }
+  .chk .more { color: var(--muted); white-space: nowrap; font-size: 13px; text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; margin-left: 6px; }
+  details[open] > summary.chk .more { visibility: hidden; }
+  .chk-body { padding: 0 0 14px 90px; font-size: 13.5px; }
+  .chk-body p { margin: 0 0 6px; max-width: 90ch; overflow-wrap: anywhere; color: var(--muted); }
+  .chk-body b { color: var(--ink); font-weight: 600; }
 
-  /* Passing cases fold */
-  .passing-fold { margin-top: 18px; }
-  .passing-fold > summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; width: max-content; max-width: 100%; }
-  .passing-fold[open] > summary { margin-bottom: 4px; }
+  /* Backends */
+  table.grid { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.grid th, table.grid td { text-align: left; padding: 8px 14px 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  table.grid th { color: var(--muted); font-weight: 400; font-size: 13px; border-top: 1px solid var(--rule); }
+  table.grid td.cnt, table.grid th.cnt { font-variant-numeric: tabular-nums; white-space: nowrap; width: 1%; }
+  table.grid td:first-child { font-weight: 600; white-space: nowrap; width: 1%; }
+  table.grid td.diffs-col { line-height: 1.9; }
+  table.grid td.diffs-col a { font-family: var(--mono); font-size: 12.5px; }
+
+  /* Cases */
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 4px 0 8px; position: sticky; top: 0; background: var(--bg); padding: 10px 0; z-index: 2; }
+  .controls input, .controls select { font: inherit; font-size: 16px; padding: 7px 10px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--surface); color: var(--ink); }
+  .controls input { flex: 1 1 220px; min-width: 0; }
+  .controls .count { color: var(--muted); font-size: 13.5px; margin-left: auto; }
+  h3.cat { font-size: 15px; margin: 26px 0 0; padding-bottom: 6px; display: flex; gap: 8px; align-items: baseline; }
+  h3.cat .muted { font-weight: 400; font-size: 13.5px; }
+  .case > summary { list-style: none; cursor: pointer; padding: 10px 0; display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 2px 12px; align-items: baseline; }
+  .case > summary::-webkit-details-marker { display: none; }
+  .case > summary .badge { justify-self: start; }
+  .case > summary:hover .id { text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+  .id { font-family: var(--mono); font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+  .why { grid-column: 2; color: var(--muted); font-size: 14px; }
+  .first { grid-column: 2; font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
+  .gap { font-size: 12px; color: var(--s4); margin-left: 8px; font-family: var(--sans); font-weight: 400; }
+  .body { padding: 2px 0 18px 68px; }
+  .body p { margin: 0 0 8px; font-size: 14px; overflow-wrap: anywhere; }
+  .body b { font-weight: 600; }
+  .call { margin: 0 0 12px; background: var(--code-bg); border-radius: var(--r); padding: 10px 12px; overflow-x: auto; font-size: 13px; }
+  table.diffs { width: 100%; border-collapse: collapse; margin: 4px 0 14px; table-layout: fixed; }
+  table.diffs th, table.diffs td { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; font-size: 13px; }
+  table.diffs th { color: var(--muted); font-weight: 400; }
+  table.diffs td { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
+  .sides { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .sides > div { min-width: 0; }
+  .sides h4 { margin: 0 0 4px; font-size: 13px; color: var(--muted); font-weight: 400; }
+  .sides pre { margin: 0; background: var(--code-bg); border-radius: var(--r); padding: 10px 12px; overflow: auto; max-height: 340px; font-size: 12.5px; }
+  .empty { color: var(--muted); padding: 30px 0; text-align: center; }
+  .passing-fold { margin-top: 24px; }
+  .passing-fold > summary { cursor: pointer; font-size: 15px; font-weight: 600; padding: 8px 0; width: max-content; max-width: 100%; }
+
+  .vdet { margin-top: 14px; font-size: 13px; color: var(--muted); }
+  .vdet > summary { cursor: pointer; width: max-content; }
+  .vdet p { margin: 6px 0 0; max-width: 90ch; }
+  .vdet b { color: var(--ink); font-family: var(--mono); font-weight: 600; font-size: 12.5px; }
+  footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--rule); color: var(--muted); font-size: 13.5px; }
 
   @media (max-width: 760px) {
-    .findings li { font-size: 14.5px; }
-    .tile .m { display: none; }
+    .wrap { padding-top: 28px; }
+    header h1 { font-size: 26px; }
+    .lede { font-size: 16px; }
+    .sig-sides { grid-template-columns: minmax(0, 1fr); }
+    .sig-side + .sig-side { border-left: 0; border-top: 1px solid var(--rule); }
+    .sig-status { font-size: 32px; }
+    .sig-call { font-size: 13px; }
+    .rc { grid-template-columns: 44px minmax(0, 1fr); }
+    .rc .count { grid-column: 2; grid-row: auto; }
+    .rc p { grid-column: 1 / 3; }
     .chk { grid-template-columns: 22px minmax(0, 1fr); }
     .chk .cid { display: none; }
-    .chk .ctitle, .chk .cres, .chk .more { grid-column: 2; }
-    .chk-body { padding-left: 46px; }
-    /* Backends table becomes one small card per database. */
+    .chk .ctitle, .chk .cres { grid-column: 2; }
+    .chk-body { padding-left: 34px; }
+    .case > summary { grid-template-columns: 44px minmax(0, 1fr); }
+    .body { padding-left: 0; }
+    .sides { grid-template-columns: 1fr; }
     #backends-table thead { display: none; }
     #backends-table, #backends-table tbody, #backends-table tr, #backends-table td { display: block; width: auto !important; }
-    #backends-table tr { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 10px 12px; margin-bottom: 8px; }
-    #backends-table td { border: 0; padding: 2px 0; white-space: normal !important; }
-    #backends-table td:first-child { font-weight: 600; font-family: var(--sans); font-size: 14px; }
+    #backends-table tr { border-bottom: 1px solid var(--rule); padding: 10px 0; }
+    #backends-table td { border: 0; padding: 1px 0; white-space: normal; }
     #backends-table td.cnt { display: inline-block; margin-right: 12px; }
-    #backends-table td.cnt::before { content: attr(data-label) " "; color: var(--muted); font-family: var(--sans); }
-    #backends-table td:last-child { margin-top: 6px; }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    html { scroll-behavior: smooth; }
+    #backends-table td.cnt::before { content: attr(data-label) " "; color: var(--muted); }
+    #backends-table td.diffs-col { margin-top: 4px; }
   }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>Supabase Lite conformance</h1>
-    <p>The same supabase-js calls, sent to real Supabase (Postgres) and to Supabase Lite (@supabase/lite on SQLite). Every difference is classified by how much it hurts an app.</p>
+    <h1>Where Supabase Lite answers differently</h1>
+    <p class="lede" id="lede">The same supabase-js calls, each sent to Supabase and to Supabase Lite, compared answer by answer.</p>
     <p class="disclaimer">Community project. Not affiliated with or endorsed by Supabase. This page reports what was measured, nothing more.</p>
-    <details class="vdet" id="vdet"><summary>Versions tested</summary><div class="versions" id="versions"></div></details>
+    <section class="signature" id="signature" aria-label="One call, two answers" hidden></section>
   </header>
 
-  <section class="findings" aria-label="What was found" id="findings" hidden>
-    <h2>What this run found</h2>
+  <section class="findings" aria-labelledby="findings-head" id="findings" hidden>
+    <h2 id="findings-head">What this run found</h2>
     <ul id="findings-list"></ul>
   </section>
 
-  <section aria-label="Summary">
-    <div class="tiles" id="tiles"></div>
+  <section class="severity" aria-label="Results by severity">
     <div class="bar" id="bar" aria-hidden="true"></div>
-    <p class="note">Declared gaps (S4) are acceptable for a lite version. Silent wrong data (S1) is what hurts users, so it is ranked first. A loud bug is an error on a feature the target does not say is unsupported.</p>
+    <ul class="legend" id="legend" aria-label="Show or hide cases by severity"></ul>
+    <details class="sev-help"><summary>What the severities mean</summary><dl id="sev-dl"></dl>
+      <p class="muted">Declared gaps (S4) are acceptable for a lite version. Silent wrong data (S1) is what hurts users, so it is ranked first.</p></details>
+    <details class="vdet" id="vdet"><summary>Versions tested</summary><p id="versions"></p></details>
   </section>
 
-  <section aria-label="Root causes" id="rc-section" hidden>
+  <section aria-labelledby="rc-head" id="rc-section" hidden>
     <h2 class="sec" id="rc-head"></h2>
-    <p class="sec-note">Several cases can fail for the same reason, so failing cases are grouped by root cause. Lite's source is not public, so attribution comes from its published docs and from probing it; each group is ranked by its worst verdict. "Reference source" links point to the PostgREST (Haskell) or GoTrue (Go) code that defines the correct behavior; "In Lite" links point to Lite's own docs.</p>
-    <div class="rc-list" id="rc-list"></div>
+    <p class="sec-note">Several cases can fail for the same reason, so they are grouped by cause, worst first. Lite's source is not public, so each cause comes from its published docs and from probing it. Reference links point to the PostgREST (Haskell) or GoTrue (Go) code that defines the correct behavior; "In Lite" links point to Lite's own docs.</p>
+    <ul class="rows" id="rc-list"></ul>
   </section>
 
-  <section aria-label="Upgrade checks" id="upgrade-section" hidden>
-    <h2 class="sec">Upgrading to Supabase (<code>lite upgrade</code>)</h2>
-    <p class="sec-note">A copy of the Lite project gets rows written the way an app writes them, then <code>lite upgrade --target local</code> moves it to a local Supabase. Then every row, sign-in, RLS and all the cases on this page are checked again on the upgraded project. <span id="upgrade-versions"></span> Details in <code>results/upgrade-checks.json</code>; written up in <code>docs/lite-findings.md</code>.</p>
-    <ul class="checks" id="upgrade-list"></ul>
+  <section aria-labelledby="upgrade-head" id="upgrade-section" hidden>
+    <h2 class="sec" id="upgrade-head">Upgrading to Supabase (<code>lite upgrade</code>)</h2>
+    <p class="sec-note">A copy of the Lite project gets rows written the way an app writes them, then <code>lite upgrade --target local</code> moves it to a local Supabase. Then every row, sign-in, RLS rule and all the cases on this page are checked again on the upgraded project. <span id="upgrade-versions"></span> Details in <code>results/upgrade-checks.json</code>; written up in <code>docs/lite-findings.md</code>.</p>
+    <ul class="rows" id="upgrade-list"></ul>
   </section>
 
-  <section aria-label="Backends" id="backends-section" hidden>
-    <h2 class="sec">The same cases on Lite's Postgres backends</h2>
+  <section aria-labelledby="backends-head" id="backends-section" hidden>
+    <h2 class="sec" id="backends-head">The same cases on Lite's Postgres backends</h2>
     <p class="sec-note">Lite can also run on PGlite (Postgres in WASM) or a Postgres server, where its docs say features work "exactly as they would on hosted Supabase". Same migration, seed and cases; real Supabase is still the reference. A difference here cannot come from SQLite.</p>
-    <table class="diffs" id="backends-table"><thead><tr><th>Lite database</th><th>pass</th><th>S1</th><th>S2</th><th>S3</th><th>bug</th><th>S4</th><th>Differences</th></tr></thead><tbody></tbody></table>
+    <table class="grid" id="backends-table"><thead><tr><th>Lite database</th><th class="cnt">pass</th><th class="cnt">S1</th><th class="cnt">S2</th><th class="cnt">S3</th><th class="cnt">bug</th><th class="cnt">S4</th><th>Differences</th></tr></thead><tbody></tbody></table>
   </section>
 
-  <section aria-label="CLI checks" id="cli-section" hidden>
-    <h2 class="sec">Migrations and seed (<code>lite db reset</code>)</h2>
+  <section aria-labelledby="cli-head" id="cli-section" hidden>
+    <h2 class="sec" id="cli-head">Migrations and seed (<code>lite db reset</code>)</h2>
     <p class="sec-note">Not API calls: a tiny project is loaded with the Lite CLI and compared with what Postgres and the Supabase CLI do. Exact files in <code>results/cli-checks.json</code>; written up in <code>docs/lite-findings.md</code>.</p>
-    <div class="rc-list" id="cli-list"></div>
+    <ul class="rows" id="cli-list"></ul>
   </section>
 
-  <h2 class="sec" id="cases">Cases</h2>
+  <section aria-labelledby="cases">
+    <h2 class="sec" id="cases">Every case</h2>
+    <div class="controls">
+      <input id="q" type="search" placeholder="Search by id or description" aria-label="Search cases">
+      <select id="cat" aria-label="Category"><option value="">All categories</option></select>
+      <span class="count" id="count" aria-live="polite"></span>
+    </div>
+    <div id="list"></div>
+  </section>
 
-  <div class="controls">
-    <input id="q" type="search" placeholder="Filter by id or description" aria-label="Filter cases">
-    <select id="cat" aria-label="Category"><option value="">All categories</option></select>
-    <span class="count" id="count"></span>
-  </div>
-
-  <main id="list"></main>
+  <noscript><p>This page is drawn by a script from <a href="results.json">results.json</a>. Without scripts, read that file or the write-up in <code>docs/lite-findings.md</code> on GitHub.</p></noscript>
 
   <footer>
     Raw data: <a href="results.json">results.json</a>. Source and cases: <a id="repo-link" href="#">GitHub</a>.
@@ -276,15 +312,15 @@
   const REPO = JSON.parse(document.getElementById('repo').textContent);
   const ORDER = ['S1', 'S2', 'S3', 'bug', 'S4', 'kit-error', 'unverified', 'pass'];
   const SCORED = ['S1', 'S2', 'S3', 'bug', 'S4', 'pass'];
-  const CAT_LABEL = { upgrade: 'upgrade hazards' };
-  const catName = (c) => CAT_LABEL[c] || c;
+  const CAT_LABEL = { upgrade: 'Upgrade hazards', rls: 'RLS' };
+  const catName = (c) => CAT_LABEL[c] || c.charAt(0).toUpperCase() + c.slice(1);
   const CATS = ['filters', 'ordering', 'types', 'errors', 'embedding', 'writes', 'auth', 'rls', 'upgrade'];
   const el = (tag, attrs, ...kids) => {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs || {})) {
       if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v; else n.setAttribute(k, v);
     }
-    for (const c of kids) if (c != null) n.append(c);
+    for (const c of kids) if (c != null && c !== false) n.append(c);
     return n;
   };
   // `code` spans in plain text → <code> elements (no HTML parsing).
@@ -295,53 +331,99 @@
   };
   const fmt = (v) => v === undefined ? '(absent)' : JSON.stringify(v);
   const pretty = (v) => JSON.stringify(v, null, 2);
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  // Link labels in the data are written "PostgREST (Haskell) · Error.hs:146"; the page uses a colon.
+  const refLabel = (s) => String(s).replace(/\s+·\s+/g, ': ');
+  const links = (refs) => refs.flatMap((r, i) => [i ? ', ' : '', el('a', { href: r.url, rel: 'noopener', text: refLabel(r.label) })]);
 
   document.getElementById('repo-link').href = 'https://github.com/' + REPO;
-
-  // Versions
-  const vbox = document.getElementById('versions');
   const meta = R.meta;
-  const vs = Object.assign({}, meta.versions);
-  for (const [k, v] of Object.entries(vs)) {
+  const totals = R.totals;
+  const n = R.cases.length;
+
+  // Lede with the real numbers
+  const liteV = meta.versions && meta.versions['@supabase/lite'];
+  if (n) document.getElementById('lede').textContent =
+    `${n} supabase-js calls, each sent to Supabase and to Supabase Lite${liteV ? ' ' + liteV : ''}, compared answer by answer.`;
+
+  // Versions: one sentence
+  const vp = document.getElementById('versions');
+  const vs = Object.entries(Object.assign({}, meta.versions));
+  vs.forEach(([k, v], i) => {
     const val = /commit/.test(k) && /^[0-9a-f]{7,40}$/.test(v) ? v.slice(0, 7) : v;
     let b = el('b', { text: val });
-    if (k === '@supabase/lite' && /^[0-9][\w.-]*$/.test(v)) {
-      b = el('a', { href: 'https://www.npmjs.com/package/@supabase/lite/v/' + v }, el('b', { text: v }));
-    }
-    vbox.append(el('span', {}, k + ' ', b));
-  }
-  vbox.append(el('span', {}, 'run ', el('b', { text: new Date(meta.generatedAt).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' })));
-  if (meta.mode !== 'differential') vbox.append(el('span', {}, el('b', { text: 'target-only run: no reference, nothing classified' })));
+    if (k === '@supabase/lite' && /^[0-9][\w.-]*$/.test(v)) b = el('a', { href: 'https://www.npmjs.com/package/@supabase/lite/v/' + v }, b);
+    vp.append(i ? ', ' : '', k + ' ', b);
+  });
+  vp.append(vs.length ? '. Run ' : 'Run ', el('b', { text: new Date(meta.generatedAt).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' }), '.');
+  if (meta.mode !== 'differential') vp.append(' Target-only run: no reference, nothing classified.');
   document.getElementById('vdet').open = window.matchMedia('(min-width: 761px)').matches;
 
-  // Tiles
-  const totals = R.totals;
+  // Root-cause groups, worst first (used by the signature, the findings and the section)
+  const RC = meta.rootCauses || {};
+  const failingCases = R.cases.filter((c) => !['pass', 'unverified'].includes(c.verdict));
+  const groups = Object.entries(RC).map(([id, rc]) => {
+    const cs = failingCases.filter((c) => (c.rootCauses || []).includes(id));
+    const worst = cs.map((c) => c.verdict).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))[0];
+    return { id, rc, cs, worst };
+  }).filter((g) => g.cs.length)
+    .sort((a, b) => ORDER.indexOf(a.worst) - ORDER.indexOf(b.worst) || b.cs.length - a.cs.length);
+
+  // Signature: one call, two answers. The worst cause's clearest case: a one-line call where
+  // Supabase answers with an error and Lite answers without one.
+  {
+    const short = (c) => c.call && !c.call.includes('\n') && c.call.length <= 90 && c.reference && c.target;
+    const loud = (c) => c.reference.error && !c.target.error;
+    const pool = groups.flatMap((g) => g.cs).filter(short);
+    const pick = pool.find(loud) || pool[0];
+    if (pick) {
+      const answer = (o) => {
+        if (o.error) return `${o.error.code ? o.error.code + ': ' : ''}${o.error.message || ''}`;
+        const s = JSON.stringify(o.data);
+        return 'data: ' + (s.length > 120 ? s.slice(0, 117) + '…' : s);
+      };
+      const side = (who, o, cls) => el('div', { class: 'sig-side' + (cls ? ' ' + cls : '') },
+        el('div', { class: 'sig-who', text: who }),
+        el('div', { class: 'sig-status', text: String(o.status ?? '–') }),
+        el('div', { class: 'sig-body', text: answer(o) }));
+      const g = groups.find((x) => x.cs.includes(pick));
+      const box = document.getElementById('signature');
+      box.append(
+        el('pre', { class: 'sig-call', 'aria-label': 'The call' }, el('code', { text: pick.call })),
+        el('div', { class: 'sig-sides' },
+          side(meta.reference ? meta.reference.label : 'Reference', pick.reference),
+          side(meta.target.label, pick.target, 'v-' + pick.verdict)),
+        el('p', { class: 'sig-why' },
+          el('span', { class: 'badge b-' + pick.verdict, text: pick.verdict }), ' ',
+          g ? el('b', {}, inline(g.rc.title + '.')) : null, ' ', inline(pick.why), ' ',
+          el('a', { href: '#' + pick.id, text: 'Open this case' })));
+      box.hidden = false;
+    }
+  }
+
+  // Severity legend (filters the case list) and the bar
   const active = new Set(ORDER);
-  const tiles = document.getElementById('tiles');
-  const tileDefs = [
-    ['S1', SEV.S1.title, SEV.S1.meaning],
-    ['S2', SEV.S2.title, SEV.S2.meaning],
-    ['S3', SEV.S3.title, SEV.S3.meaning],
-    ['bug', SEV.bug.title, SEV.bug.meaning],
-    ['S4', SEV.S4.title, SEV.S4.meaning],
-    ['pass', 'Pass', 'Identical after normalization.'],
-  ];
-  for (const [key, title, meaning] of tileDefs) {
-    const t = el('button', { class: 'tile ' + key + (totals[key] ? '' : ' zero'), type: 'button', 'aria-pressed': 'true' },
-      el('div', { class: 'n', text: String(totals[key] || 0) }),
-      el('div', { class: 't', text: (key === 'pass' || key === 'bug' ? '' : key + ' · ') + title }),
-      el('div', { class: 'm', text: meaning }));
-    t.addEventListener('click', () => {
+  const legend = document.getElementById('legend');
+  const colors = { S1: 'var(--s1)', S2: 'var(--s2)', S3: 'var(--s3)', bug: 'var(--bug)', S4: 'var(--s4)', 'kit-error': 'var(--kit)', unverified: 'var(--unv)', pass: 'var(--pass)' };
+  const legendDefs = SCORED.map((k) => [k, k === 'pass' ? 'Pass' : SEV[k].title, k === 'pass' ? 'Identical after normalization.' : SEV[k].meaning]);
+  const legendButtons = {};
+  for (const [key, title] of legendDefs) {
+    const count = totals[key] || 0;
+    const b = el('button', { type: 'button', 'aria-pressed': 'true', class: count ? '' : 'zero' },
+      el('span', { class: 'key', style: `background:${colors[key]}` }),
+      el('b', { text: String(count) }),
+      el('span', { text: (key === 'pass' || key === 'bug' ? '' : key + ' ') + title.charAt(0).toLowerCase() + title.slice(1) }));
+    b.addEventListener('click', () => {
       if (active.has(key)) active.delete(key); else active.add(key);
-      t.setAttribute('aria-pressed', String(active.has(key)));
       render();
     });
-    tiles.append(t);
+    legendButtons[key] = b;
+    legend.append(el('li', {}, b));
   }
+  const dl = document.getElementById('sev-dl');
+  for (const [key, title, meaning] of legendDefs) dl.append(el('dt', { text: (key === 'pass' || key === 'bug' ? '' : key + ' ') + title }), el('dd', { text: meaning }));
   const bar = document.getElementById('bar');
-  const total = R.cases.length || 1;
-  const colors = { S1: 'var(--s1)', S2: 'var(--s2)', S3: 'var(--s3)', bug: 'var(--bug)', S4: 'var(--s4)', 'kit-error': 'var(--kit)', unverified: 'var(--unv)', pass: 'var(--pass)' };
-  for (const k of ORDER) if (totals[k]) bar.append(el('i', { style: `width:${(100 * totals[k] / total).toFixed(2)}%;background:${colors[k]}`, title: `${k}: ${totals[k]}` }));
+  for (const k of ORDER) if (totals[k]) bar.append(el('i', { style: `width:${(100 * totals[k] / (n || 1)).toFixed(2)}%;background:${colors[k]}` }));
 
   // Category select
   const cat = document.getElementById('cat');
@@ -349,34 +431,57 @@
   for (const c of cats) cat.append(el('option', { value: c, text: catName(c) }));
 
   // Root causes
-  const RC = (meta.rootCauses) || {};
-  const failingCases = R.cases.filter((c) => !['pass', 'unverified'].includes(c.verdict));
-  if (failingCases.length && Object.keys(RC).length) {
+  if (failingCases.length && groups.length) {
     const rt = R.rootCauseTotals || {};
     document.getElementById('rc-section').hidden = false;
     document.getElementById('rc-head').textContent =
-      `${failingCases.length} failing cases, ${rt.distinct} distinct root causes` + (rt.unattributed ? ` (+${rt.unattributed} unattributed)` : '');
-    const groups = Object.entries(RC).map(([id, rc]) => {
-      const cs = failingCases.filter((c) => (c.rootCauses || []).includes(id));
-      const worst = cs.map((c) => c.verdict).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))[0];
-      return { id, rc, cs, worst };
-    }).filter((g) => g.cs.length)
-      .sort((a, b) => ORDER.indexOf(a.worst) - ORDER.indexOf(b.worst) || b.cs.length - a.cs.length);
+      `${plural(failingCases.length, 'failing case', 'failing cases')}, ${plural(rt.distinct ?? groups.length, 'cause', 'causes')}` + (rt.unattributed ? ` (and ${rt.unattributed} not attributed)` : '');
     const list = document.getElementById('rc-list');
     for (const g of groups) {
-      const chips = el('div', { class: 'chips' });
-      for (const c of g.cs) chips.append(el('a', { href: '#' + c.id, title: c.verdict, text: c.id }));
-      list.append(el('div', { class: 'rc', id: 'rc-' + g.id },
-        el('h3', {}, el('span', { class: 'badge b-' + g.worst, text: g.worst }), el('span', {}, inline(g.rc.title)),
-          el('span', { class: 'rc-count', text: g.cs.length === 1 ? '1 case' : `${g.cs.length} cases` })),
+      list.append(el('li', { class: 'rc', id: 'rc-' + g.id },
+        el('span', { class: 'badge b-' + g.worst, text: g.worst }),
+        el('h3', {}, inline(g.rc.title)),
+        el('span', { class: 'count', text: plural(g.cs.length, 'case', 'cases') }),
         el('p', {}, inline(g.rc.detail)),
-        (g.rc.reference && g.rc.reference.length)
-          ? el('p', { class: 'rc-ref' }, 'Reference source: ', ...g.rc.reference.flatMap((r, i) => [i ? ' · ' : '', el('a', { href: r.url, rel: 'noopener', text: r.label })]))
-          : null,
-        (g.rc.target && g.rc.target.length)
-          ? el('p', { class: 'rc-ref' }, 'In Lite: ', ...g.rc.target.flatMap((r, i) => [i ? ' · ' : '', el('a', { href: r.url, rel: 'noopener', text: r.label })]))
-          : null,
-        chips));
+        (g.rc.reference && g.rc.reference.length) ? el('p', { class: 'refs' }, 'Reference: ', ...links(g.rc.reference)) : null,
+        (g.rc.target && g.rc.target.length) ? el('p', { class: 'refs' }, 'In Lite: ', ...links(g.rc.target)) : null,
+        el('p', { class: 'cases' }, ...g.cs.flatMap((c, i) => [i ? ', ' : '', el('a', { href: '#' + c.id, text: c.id })]))));
+    }
+  }
+
+  // Checklist rows (upgrade and CLI): mark, id, title, one-line result; the evidence opens on request.
+  // A short first sentence becomes the row's result; a long one with no break moves whole into the details.
+  const split = (t) => {
+    const m = /^(.{8,160}?[.;])\s+(.+)$/s.exec(t);
+    if (m) return [m[1].replace(/;$/, '.'), m[2]];
+    return t.length > 160 ? ['', t] : [t, ''];
+  };
+  const checkRow = (c, first, details) => {
+    const [mark, cls] = c.pass === null ? ['–', 'na'] : c.pass ? ['✓', 'ok'] : ['✗', 'no'];
+    const line = (tag) => el(tag, { class: 'chk' },
+      el('span', { class: 'mark ' + cls, text: mark, 'aria-label': c.pass === null ? 'not run' : c.pass ? 'pass' : 'fail' }),
+      el('span', { class: 'cid', text: c.id }),
+      el('span', { class: 'ctitle' }, inline(c.title)),
+      el('span', { class: 'cres' }, first ? inline(first) : null, details.length ? el('span', { class: 'more', text: 'Details' }) : null));
+    if (!details.length) return el('li', { id: c.id }, line('div'));
+    return el('li', { id: c.id }, el('details', {}, line('summary'), el('div', { class: 'chk-body' }, ...details)));
+  };
+  const para = (label, text) => el('p', {}, label ? el('b', { text: label + ' ' }) : null, inline(text));
+
+  // Upgrade checks (optional; added by build.ts when results/upgrade-checks.json exists)
+  const up = R.upgradeChecks;
+  if (up && up.checks && up.checks.length) {
+    document.getElementById('upgrade-section').hidden = false;
+    document.getElementById('upgrade-versions').textContent = `@supabase/lite ${up.liteVersion}, Supabase CLI ${up.supabaseCli}.`;
+    const list = document.getElementById('upgrade-list');
+    for (const c of up.checks) {
+      // A failing check leads with what it means; the raw observation goes under "Details".
+      const lead = c.pass === false && c.finding;
+      const [first, rest] = lead ? [c.finding.charAt(0).toUpperCase() + c.finding.slice(1) + '.', c.observed] : split(c.observed);
+      const details = [];
+      if (rest) details.push(para(lead ? 'Observed:' : '', rest));
+      if (c.expected) details.push(para('Expected:', c.expected));
+      list.append(checkRow(c, first, details));
     }
   }
 
@@ -386,10 +491,8 @@
     document.getElementById('cli-section').hidden = false;
     const list = document.getElementById('cli-list');
     for (const c of cli.checks) {
-      list.append(el('div', { class: 'rc', id: c.id },
-        el('h3', {}, el('span', { class: 'badge b-' + (c.pass ? 'pass' : 'bug'), text: c.pass ? 'pass' : 'bug' }), el('span', {}, c.id + ' · ', inline(c.title))),
-        el('p', {}, el('b', { text: 'Postgres / Supabase CLI: ' }), inline(c.expected)),
-        el('p', {}, el('b', { text: `Lite ${cli.liteVersion}: ` }), inline(c.observed))));
+      const [first] = split(c.observed);
+      list.append(checkRow(c, first, [para('Postgres and the Supabase CLI:', c.expected), para(`Lite ${cli.liteVersion}:`, c.observed)]));
     }
   }
 
@@ -399,68 +502,35 @@
     const tb = document.querySelector('#backends-table tbody');
     const NAME = { pglite: 'PGlite', postgres: 'Postgres 17' };
     const row = (name, t, total, diffs) => tb.append(el('tr', {},
-      el('td', { text: name }), el('td', { class: 'cnt', 'data-label': 'pass', text: `${t.pass} / ${total}` }),
+      el('td', { text: name }), el('td', { class: 'cnt', 'data-label': 'pass', text: `${t.pass} of ${total}` }),
       ...['S1', 'S2', 'S3', 'bug', 'S4'].map((k) => el('td', { class: 'cnt', 'data-label': k, text: String(t[k] || 0) })), diffs));
-    row('SQLite (default, above)', R.totals, R.cases.length, el('td', { text: 'see root causes above' }));
+    row('SQLite (the default)', R.totals, n, el('td', { class: 'diffs-col muted' }, 'The causes above'));
     for (const b of R.backends) {
-      const td = el('td');
+      const td = el('td', { class: 'diffs-col' });
       b.failing.forEach((c, i) => {
         if (i) td.append(el('br'));
         td.append(el('span', { class: 'badge b-' + c.verdict, text: c.verdict }), ' ', el('a', { href: '#' + c.id, text: c.id }));
-        if (c.first) td.append(el('span', { class: 'why', text: ` ${c.first.path}: ${fmt(c.first.reference)} → ${fmt(c.first.target)}` }));
       });
-      if (!b.failing.length) td.append('none');
+      if (!b.failing.length) td.append('None');
       row(NAME[b.driver] || b.driver, b.totals, b.total, td);
-    }
-  }
-
-  // Upgrade checks (optional; added by build.ts when results/upgrade-checks.json exists)
-  const up = R.upgradeChecks;
-  if (up && up.checks && up.checks.length) {
-    document.getElementById('upgrade-section').hidden = false;
-    document.getElementById('upgrade-versions').textContent = `@supabase/lite ${up.liteVersion}, Supabase CLI ${up.supabaseCli}.`;
-    const list = document.getElementById('upgrade-list');
-    // First sentence as the one-line result; the rest is evidence, shown on request.
-    const split = (t) => { const m = /^(.{8,160}?[.;])\s+(.+)$/s.exec(t); return m ? [m[1].replace(/;$/, '.'), m[2]] : [t, '']; };
-    for (const c of up.checks) {
-      const [mark, cls] = c.pass === null ? ['–', 'na'] : c.pass ? ['✓', 'ok'] : ['✗', 'no'];
-      // A failing check leads with what it means; the raw observation goes under "details".
-      const lead = c.pass === false && c.finding;
-      const [first, rest] = lead ? [c.finding.charAt(0).toUpperCase() + c.finding.slice(1) + '.', c.observed] : split(c.observed);
-      const line = (tag) => el(tag, { class: 'chk' },
-        el('span', { class: 'mark ' + cls, text: mark, 'aria-label': c.pass === null ? 'not run' : c.pass ? 'pass' : 'fail' }),
-        el('span', { class: 'cid', text: c.id }),
-        el('span', { class: 'ctitle' }, inline(c.title)),
-        el('span', { class: 'cres' }, inline(first), rest || c.expected ? el('span', { class: 'more', text: '  details' }) : null));
-      if (rest || c.expected) {
-        const body = el('div', { class: 'chk-body' });
-        if (rest) body.append(el('p', {}, inline(rest)));
-        if (c.expected) body.append(el('p', {}, el('b', { text: 'Expected: ' }), inline(c.expected)));
-        list.append(el('li', { id: c.id }, el('details', {}, line('summary'), body)));
-      } else {
-        list.append(el('li', { id: c.id }, line('div')));
-      }
     }
   }
 
   // What this run found: one sentence per area, built from the data above.
   {
     const items = [];
-    const n = R.cases.length;
     if (meta.mode === 'differential' && n) {
-      const li = el('li', {}, el('a', { href: '#rc-section' },
-        'On SQLite, Lite\'s default, ', el('span', { class: 'num', text: `${totals.pass} of ${n}` }), ' supabase-js calls answer as Supabase does.',
-        totals.S1 ? ' ' : '', totals.S1 ? el('span', { class: 'bad', text: `${totals.S1} return wrong data with no error.` }) : null));
-      items.push(li);
+      items.push(el('li', {}, el('a', { href: '#rc-section' },
+        'On SQLite, Lite\'s default, ', el('span', { class: 'num', text: `${totals.pass} of ${n}` }), ' calls answer as Supabase does.'),
+        totals.S1 ? ' ' : '', totals.S1 ? el('span', { class: 'bad', text: `${plural(totals.S1, 'returns', 'return')} wrong data with no error.` }) : null));
     }
     if (up && up.checks) {
       const found = up.checks.filter((c) => c.pass === false && c.finding && !c.minor).map((c) => c.finding);
       const fixed = up.checks.find((c) => c.id === 'U-9' && c.pass === true);
       if (found.length) {
         const said = found.length === 1 ? found[0] : found.slice(0, -1).join(', ') + ' and ' + found[found.length - 1];
-        items.push(el('li', {}, el('a', { href: '#upgrade-section' },
-          'After ', el('code', { text: 'lite upgrade' }), ' to Supabase, ', el('span', { class: 'bad', text: said + '.' }),
-          fixed ? ` With those repaired by hand, all ${n} cases pass.` : '')));
+        items.push(el('li', {}, el('a', { href: '#upgrade-section' }, 'After ', el('code', { text: 'lite upgrade' }), ' to Supabase,'),
+          ' ', el('span', { class: 'bad', text: said + '.' }), fixed ? ` With those repaired by hand, all ${n} cases pass.` : ''));
       } else if (up.checks.every((c) => c.pass !== false)) {
         items.push(el('li', {}, el('a', { href: '#upgrade-section' }, 'After ', el('code', { text: 'lite upgrade' }), ' to Supabase, every check passes.')));
       }
@@ -468,11 +538,12 @@
     if (R.backends && R.backends.length) {
       const NAME = { pglite: 'PGlite', postgres: 'Postgres' };
       const parts = R.backends.map((b) => `${NAME[b.driver] || b.driver} ${b.totals.pass} of ${b.total}`);
-      items.push(el('li', {}, el('a', { href: '#backends-section' }, 'On Lite\'s Postgres backends: ', el('span', { class: 'num', text: parts.join(', ') }), '.')));
+      items.push(el('li', {}, el('a', { href: '#backends-section' }, 'On Lite\'s Postgres backends:'), ' ', el('span', { class: 'num', text: parts.join(', ') }), '.'));
     }
     if (cli && cli.checks) {
       const bad = cli.checks.filter((c) => !c.pass);
-      if (bad.length) items.push(el('li', {}, el('a', { href: '#cli-section' }, el('code', { text: 'lite db reset' }), ': ', bad.map((c) => c.title.charAt(0).toLowerCase() + c.title.slice(1)).join('; ') + '.')));
+      if (bad.length) items.push(el('li', {}, el('a', { href: '#cli-section' }, el('code', { text: 'lite db reset' }), ':'), ' ',
+        bad.map((c) => c.title.charAt(0).toLowerCase() + c.title.slice(1)).join('; ') + '.'));
     }
     if (items.length) {
       document.getElementById('findings').hidden = false;
@@ -480,22 +551,21 @@
     }
   }
 
+  // Case list
   const q = document.getElementById('q');
-  q.addEventListener('input', render);
-  cat.addEventListener('change', render);
-
   function caseNode(c) {
     const d = c.differences && c.differences[0];
     const summary = el('summary', {},
       el('span', { class: 'badge b-' + c.verdict, text: c.verdict }),
       el('span', { class: 'id' }, c.id, c.knownGap ? el('span', { class: 'gap', text: 'known gap' }) : null),
-      el('span', { class: 'why', text: c.why }),
+      el('span', { class: 'why' }, inline(c.why)),
       d && c.verdict !== 'pass' ? el('span', { class: 'first', text: `${d.path}: ${fmt(d.reference)} → ${fmt(d.target)}` }) : null);
     const body = el('div', { class: 'body' });
+    if (c.call) body.append(el('pre', { class: 'call' }, el('code', { text: c.call })));
     body.append(el('p', {}, el('b', { text: 'Verdict: ' }), c.reason));
     if (c.knownGap) body.append(el('p', {}, el('b', { text: 'Known gap: ' }), c.knownGap));
     if (!['pass', 'unverified'].includes(c.verdict) && (c.rootCauses || []).length) {
-      const p = el('p', {}, el('b', { text: 'Root cause: ' }));
+      const p = el('p', {}, el('b', { text: 'Cause: ' }));
       c.rootCauses.forEach((id, i) => {
         if (i) p.append('; ');
         p.append(el('a', { href: '#rc-' + id }, inline((RC[id] && RC[id].title) || id)));
@@ -511,13 +581,31 @@
       if (c.differences.length > 50) body.append(el('p', { text: `…and ${c.differences.length - 50} more differences.` }));
     }
     body.append(el('div', { class: 'sides' },
-      el('div', {}, el('h4', { text: `${meta.reference ? meta.reference.label : 'Reference'} · ${c.ms.reference ?? '–'} ms` }), el('pre', { text: c.reference == null ? '(not run)' : pretty(c.reference) })),
-      el('div', {}, el('h4', { text: `${meta.target.label} · ${c.ms.target} ms` }), el('pre', { text: pretty(c.target) }))));
-    const det = el('details', { class: 'case', id: c.id }, summary, body);
-    return det;
+      el('div', {}, el('h4', { text: `${meta.reference ? meta.reference.label : 'Reference'}, ${c.ms.reference ?? '–'} ms` }), el('pre', { text: c.reference == null ? '(not run)' : pretty(c.reference) })),
+      el('div', {}, el('h4', { text: `${meta.target.label}, ${c.ms.target} ms` }), el('pre', { text: pretty(c.target) }))));
+    return el('details', { class: 'case', id: c.id }, summary, body);
+  }
+
+  // Filters live in the URL (?q=, ?cat=, ?hide=S4,pass) so a filtered view can be shared.
+  {
+    const u = new URLSearchParams(location.search);
+    if (u.get('q')) q.value = u.get('q');
+    if (u.get('cat') && cats.includes(u.get('cat'))) cat.value = u.get('cat');
+    for (const k of (u.get('hide') || '').split(',')) if (SCORED.includes(k)) active.delete(k);
+  }
+  function syncUrl() {
+    const u = new URLSearchParams();
+    if (q.value.trim()) u.set('q', q.value.trim());
+    if (cat.value) u.set('cat', cat.value);
+    const hidden = SCORED.filter((k) => !active.has(k));
+    if (hidden.length) u.set('hide', hidden.join(','));
+    const s = u.toString();
+    history.replaceState(null, '', (s ? '?' + s : location.pathname) + location.hash);
   }
 
   function render() {
+    for (const k of SCORED) legendButtons[k].setAttribute('aria-pressed', String(active.has(k)));
+    syncUrl();
     const list = document.getElementById('list');
     list.textContent = '';
     const needle = q.value.trim().toLowerCase();
@@ -525,15 +613,15 @@
       (active.has(c.verdict) || !SCORED.includes(c.verdict)) &&
       (!cat.value || c.category === cat.value) &&
       (!needle || c.id.toLowerCase().includes(needle) || c.why.toLowerCase().includes(needle)));
-    document.getElementById('count').textContent = `${shown.length} of ${R.cases.length} cases`;
-    if (!shown.length) { list.append(el('div', { class: 'empty', text: 'No cases match.' })); return; }
+    document.getElementById('count').textContent = `${shown.length} of ${n} cases`;
+    if (!shown.length) { list.append(el('div', { class: 'empty', text: 'No cases match. Clear the search or turn a severity back on.' })); return; }
     const byCat = (cases, into) => {
       for (const c of cats) {
         const items = cases.filter((x) => x.category === c)
           .sort((a, b) => ORDER.indexOf(a.verdict) - ORDER.indexOf(b.verdict) || a.id.localeCompare(b.id));
         if (!items.length) continue;
-        into.append(el('h2', { class: 'cat', text: `${catName(c)} · ${items.length}` }));
-        for (const it of items) into.append(caseNode(it));
+        into.append(el('h3', { class: 'cat' }, catName(c), el('span', { class: 'muted', text: plural(items.length, 'case', 'cases') })));
+        into.append(el('ul', { class: 'rows' }, ...items.map((it) => el('li', {}, caseNode(it)))));
       }
     };
     const passing = shown.filter((c) => c.verdict === 'pass');
@@ -541,7 +629,7 @@
     byCat(rest, list);
     if (passing.length) {
       // Passing cases fold away unless they are all that is shown or a search is typed.
-      const fold = el('details', { class: 'passing-fold', id: 'passing' }, el('summary', { text: `Show ${passing.length} passing case${passing.length === 1 ? '' : 's'}` }));
+      const fold = el('details', { class: 'passing-fold', id: 'passing' }, el('summary', { text: `Show ${plural(passing.length, 'passing case', 'passing cases')}` }));
       byCat(passing, fold);
       fold.open = !rest.length || !!needle;
       list.append(fold);
@@ -559,6 +647,8 @@
     if (inner) inner.open = true;
     if (t.tagName === 'DETAILS' || inner) t.scrollIntoView({ block: 'start' });
   }
+  q.addEventListener('input', render);
+  cat.addEventListener('change', render);
   window.addEventListener('hashchange', openHash);
   render();
 })();

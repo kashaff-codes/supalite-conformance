@@ -7,6 +7,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SEVERITY } from '../classify.ts';
+import { caseCalls } from './calls.ts';
 
 const root = (p: string) => fileURLToPath(new URL(`../../${p}`, import.meta.url));
 const input = process.argv[2] ?? root('results/results.json');
@@ -34,6 +35,9 @@ results.backends = ['pglite', 'postgres']
         .map((c: { id: string; verdict: string; differences?: unknown[] }) => ({ id: c.id, verdict: c.verdict, first: c.differences?.[0] ?? null })),
     };
   });
+// Each case's call as written in cases/*.ts (results.json predates this, so it is joined here).
+const calls = caseCalls(root('cases'));
+for (const c of results.cases) if (calls[c.id] && !c.call) c.call = calls[c.id];
 const template = readFileSync(fileURLToPath(new URL('./template.html', import.meta.url)), 'utf8');
 
 // Safe to embed in <script type="application/json">.
