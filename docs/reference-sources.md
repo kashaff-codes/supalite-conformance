@@ -2,9 +2,11 @@
 
 The kit compares Lite against a running Supabase stack. This page goes one level deeper: for each root cause, it shows **the code in the reference stack that produces the correct behavior**. Supabase's data API is [PostgREST](https://github.com/PostgREST/postgrest) (Haskell) and its auth server is [GoTrue](https://github.com/supabase/auth) (Go), so that's where Lite's target behavior is actually written down.
 
-All links are pinned to the versions the kit tests against: **PostgREST v16.4** and **GoTrue v2.197.0**, the images `supabase start` pulls with Supabase CLI 2.119.0. The same links appear on each root-cause card in the [report](https://kashaffatimajaffrey-design.github.io/supalite-conformance/).
+All links are pinned to the versions the kit tests against: **PostgREST v16.4** and **GoTrue v2.197.0**, the images `supabase start` pulls with Supabase CLI 2.119.0. The same links appear on each root-cause card in the [report](https://kashaff-codes.github.io/supalite-conformance/).
 
 Excerpts are short quotes for explanation. PostgREST and GoTrue are both MIT-licensed.
+
+> **Which Lite?** The "Lite does X" sentences on this page were written against the earlier prototype, `olirice/supabase-lite` (kit commit `75197bc`). The kit now tests the official `@supabase/lite`, which fixes most of them; what it still gets wrong is in [`lite-findings.md`](lite-findings.md). The PostgREST and GoTrue excerpts are unchanged: they define the correct behavior whichever Lite is tested.
 
 ---
 

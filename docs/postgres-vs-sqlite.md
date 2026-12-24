@@ -1,6 +1,6 @@
 # Postgres vs SQLite: where a Supabase-compatible API leaks
 
-A one-page summary of the database-level differences that make "same supabase-js call, different answer" possible. Each item names the cases that measure it. The [report](https://kashaffatimajaffrey-design.github.io/supalite-conformance/) shows the current result for each case.
+A one-page summary of the database-level differences that make "same supabase-js call, different answer" possible. Each item names the cases that measure it. The [report](https://kashaff-codes.github.io/supalite-conformance/) shows the current result for each case.
 
 Not affiliated with Supabase.
 
@@ -29,14 +29,14 @@ SQLite has five storage classes (NULL, INTEGER, REAL, TEXT, BLOB) and *type affi
 | Postgres type | What SQLite stores | Visible effect |
 |---|---|---|
 | `boolean` | INTEGER 0/1 | JSON `1`/`0` instead of `true`/`false` (**S2**); `eq.true` matches no rows (**S1**); writing a JS boolean fails to bind (**bug**) |
-| `timestamptz` | TEXT as written | no normalization to UTC ISO 8601: `2024-01-15T15:30:00+05:00` comes back as written, not as `2024-01-15T10:30:00+00:00` (**S2**); sorting the text across time zones can give the wrong order |
+| `timestamptz` | TEXT as written | no normalization to UTC ISO 8601: `2024-01-15T15:30:00+05:00` comes back as written, not as `2024-01-15T10:30:00+00:00` (**S2**); filtering and sorting compare the text, so `created_at < 12:00Z` misses a row written as `15:30+05:00` (**S1**) |
 | `numeric(p,s)` | INTEGER or REAL | scale is lost; values beyond 2^53 lose precision |
 | `jsonb` | TEXT | needs parsing on read; no `@>`, `->`, `->>` operators unless emulated with `json_extract` |
-| `date` | TEXT | invalid dates such as `2024-02-30` are accepted |
+| `date` | TEXT | invalid dates such as `2024-02-30` are accepted; even a `date(x) IS NOT NULL` check lets them through, because SQLite rolls them over to the next month |
 | `varchar(n)` | TEXT | length is not enforced |
 | `uuid` | TEXT | not validated; comparison is case-sensitive |
 
-Cases: `types.*`, `filters.eq.boolean`, `writes.boolean-value`, `upgrade.*`.
+Cases: `types.*`, `filters.eq.boolean`, `filters.timestamptz.offset`, `writes.boolean-value`, `writes.timestamptz.postgres-text-format`, `upgrade.*`.
 
 ## 4. Input validation
 
@@ -62,9 +62,9 @@ Cases: `writes.*`, `ordering.count.exact-with-range`.
 
 Postgres enforces RLS inside the database for every statement. A `WITH CHECK` failure is an error (`42501`, HTTP 403 for a signed-in user, 401 for anon). SQLite has no RLS, so it must be emulated in the API layer.
 
-Lite at `bf041d0` emulates `WITH CHECK` after the fact (`src/rls/ast-enforcer.ts`, `validateWithCheck`): it inserts the rows, checks each one against the policy, deletes the ones that fail, and answers `201` with the rows that passed. A violating insert therefore gets `201 []`. The kit reads the row back as its rightful owner (`*.not-stored` cases) to check that it was not kept. The design has side effects of its own: the row exists briefly, uses up an id and fires constraints and triggers. If the policy check itself errors, the row is kept.
+The earlier prototype (`olirice/supabase-lite`) emulated `WITH CHECK` after the fact: it inserted the rows, checked each one, deleted the ones that failed, and answered `201 []`, so the app was told a forbidden write succeeded. The official `@supabase/lite` 0.11.0 passes every `rls.*` case, including the read-backs (`*.not-stored`) that check a rejected row was not kept. Its documented limit is narrower: a `WITH CHECK` with a subquery throws, and a policy whose condition is a bare boolean column cannot be loaded at all ([`lite-findings.md`](lite-findings.md), CLI-1).
 
-Risk: **S1**. The app is told a forbidden write succeeded.
+Risk: **S1** if a forbidden write is reported as success.
 Cases: `rls.*`.
 
 ## 8. Auth (GoTrue)
@@ -75,6 +75,6 @@ Cases: `auth.*`.
 
 ## 9. Upgrade hazards
 
-Lite's promise is an upgrade path to full Supabase. Anything SQLite accepted that Postgres rejects blocks that path: text in integer columns, impossible dates, over-length varchar, free-form booleans. The kit writes such values to both backends and compares. Postgres refuses them; if Lite stores them, the case is **S1**, because the data will not migrate. This is not a full export-and-import migration test; it checks values one at a time.
+Lite's promise is an upgrade path to full Supabase (`lite upgrade`). Anything SQLite accepted that Postgres rejects blocks that path: text in integer columns, impossible dates, over-length varchar, free-form booleans. The official Lite now rejects most of these, but still stores `2024-02-30`: its date check is SQLite's `date(x) IS NOT NULL`, and SQLite rolls Feb 30 over to Mar 1 instead of returning NULL. The kit writes such values to both backends and compares. Postgres refuses them; if Lite stores them, the case is **S1**, because the data will not migrate. This is not a full export-and-import migration test; it checks values one at a time.
 
 Cases: `upgrade.*`.

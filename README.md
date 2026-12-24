@@ -2,66 +2,67 @@
 
 > **Not affiliated with Supabase.** This is an independent community project. It is not an official Supabase repository and is not endorsed by Supabase.
 
-Differential conformance tests: the same supabase-js calls against Supabase (Postgres) and Supabase Lite (SQLite), with every difference classified by severity.
+Differential conformance tests: the same supabase-js calls against Supabase (Postgres) and the official Supabase Lite ([`@supabase/lite`](https://www.npmjs.com/package/@supabase/lite) on SQLite), with every difference classified by severity.
 
-By Kashaf Fatima · [GitHub](https://github.com/kashaffatimajaffrey-design) · [LinkedIn](https://www.linkedin.com/in/kashaf-fatima-jaffri67/) · [3-min walkthrough (Loom)](https://loom.com/share/0997a4b3062d48a1b7e1e290dffcd052)
+By Kashaf Fatima · [GitHub](https://github.com/kashaff-codes) · [LinkedIn](https://www.linkedin.com/in/kashaf-fatima-jaffri67/) · [3-min walkthrough (Loom)](https://loom.com/share/0997a4b3062d48a1b7e1e290dffcd052)
 
-**Report:** https://kashaffatimajaffrey-design.github.io/supalite-conformance/ (published by CI to GitHub Pages)
+**Report:** https://kashaff-codes.github.io/supalite-conformance/ (published by CI to GitHub Pages) · **Findings write-up:** [`docs/lite-findings.md`](docs/lite-findings.md)
 
 ## Latest results
 
-The [report](https://kashaffatimajaffrey-design.github.io/supalite-conformance/) always shows the latest run on the default branch, with the versions it tested. Every run is listed under [Actions → conformance](https://github.com/kashaffatimajaffrey-design/supalite-conformance/actions/workflows/conformance.yml), and each run's job summary has the same table.
+The [report](https://kashaff-codes.github.io/supalite-conformance/) always shows the latest run on the default branch, with the versions it tested. Every run is listed under [Actions → conformance](https://github.com/kashaff-codes/supalite-conformance/actions/workflows/conformance.yml), and each run's job summary has the same table.
 
-Snapshot from [CI run #11](https://github.com/kashaffatimajaffrey-design/supalite-conformance/actions/runs/37124415012) (Lite `bf041d0`, supabase-js 2.117.2, Supabase CLI 2.119.0), 81 cases:
+Snapshot from [CI run #32](https://github.com/kashaff-codes/supalite-conformance/actions/runs/51662094895) (`@supabase/lite` 0.11.0 on SQLite, supabase-js 2.117.2, Supabase CLI 2.119.0), 83 cases:
 
 | pass | S1 | S2 | S3 | bug | S4 |
 |---:|---:|---:|---:|---:|---:|
-| 33 | 15 | 12 | 10 | 7 | 4 |
+| 67 | 8 | 1 | 6 | 1 | 0 |
 
-The 48 failing cases trace to **22 distinct root causes**. The ones behind S1 (silent wrong data):
+The 16 failing cases trace to **9 distinct root causes**. The ones behind S1 (silent wrong data):
 
-| Root cause | Postgres | Lite | Cases |
+| Root cause | Supabase | Lite | Cases |
 |---|---|---|---|
-| Values not checked against column types | 400 `22P02` / `22008` / `22001`; parses `"yes"` as `true` | `200 []` on bad filter input; stores `"abc"` in an integer column, `2024-02-30`, over-length varchar, `"yes"` in a boolean | 6 |
-| Booleans stored as 0/1 | `eq('active', true)` → 6 rows | `[]` | 1 S1 (+ S2, bug) |
-| RLS WITH CHECK violation reported as success | 401/403 `42501` | `201 []`; Lite inserts, checks, deletes. A read-back by the owner confirms the row is not kept | 2 |
-| `Prefer` ignored on writes | `delete({count:'exact'})` → `count: 2` | `count: null`, rows returned | 1 S1 (+ S2) |
-| NULL sort position | NULLs last (asc) / first (desc) | the opposite | 2 |
-| Byte-order collation | alice, Alice, ALICE, … | ALICE, Alice, …, alice | 1 |
-| LIKE case-insensitive | `like 'Al%'` → Alice | Alice, alice, ALICE | 1 |
+| timestamptz stored and compared as text | `created_at < 12:00Z` finds a row written as `15:30+05:00` | misses it | 1 S1 (+ 1 S2) |
+| Text sorts by byte order | alice, Alice, ALICE, … | ALICE, Alice, …, alice | 1 |
 | ILIKE folds only ASCII | `ilike 'émile'` → Émile, émile | émile | 1 |
+| Filter values not checked against column type | `gt.abc` on bigint → 400 `22P02` | `200 []` | 2 |
+| Unparsable filter accepted | `or=(id.eq)` → 400 `PGRST100` | `200 []` | 1 |
+| Impossible dates pass the date check | `2024-02-30` → 400 `22008` | stored | 1 |
+| Full-text search approximated | finds "Compilers" | `[]` (documented as partial) | 1 |
 
-Loud bugs (errors on features Lite does not declare unsupported): two-level embedding (`no such column: posts.id`, although Lite's README lists it), `!inner` read as a foreign-key name, `->>` and `::` casts in select, and writing a JS boolean. Declared gaps (S4): full-text search, `cs`, upsert, refresh-token grant. The report has every case and root cause.
+Also: database errors come back as `500` with code `SUP` instead of `400`/`409` with the Postgres code (6 cases, S3), and a timestamp in the form Postgres prints (`2024-03-10 08:00:00+00`) is rejected (bug). Two `lite db reset` problems are checked separately: a policy written `using (is_public)` cannot be loaded, and a seed that fails is reported as `Database reset.` with exit code 0. [`docs/lite-findings.md`](docs/lite-findings.md) has each one with the call, both answers and the likely cause.
+
+**Before this:** the kit first tested the earlier prototype, [`olirice/supabase-lite`](https://github.com/olirice/supabase-lite) at `bf041d0`: 33 of 81 passing, 15 S1, 48 failures from 22 root causes (see [Upstream](#upstream)). That version of the kit is commit [`75197bc`](https://github.com/kashaff-codes/supalite-conformance/tree/75197bc).
 
 ## What it is
 
 A test suite that sends the same supabase-js call to two backends, compares the two answers, and reports every difference.
 
-Lite only works if apps written for Supabase behave the same on it. Lite's own test suite checks SQLite against itself, so it cannot catch "Postgres would have returned something different". This kit runs that check.
+Lite only works if apps written for Supabase behave the same on it. Lite's own suite replays about 2,400 PostgREST and 500 GoTrue cases taken from the upstream test suites, checking each request against an expected answer. This kit checks something different: realistic app data (mixed time zones, accented names, bad input) through supabase-js, answered by a real Supabase next to Lite. The two approaches find different bugs, as the findings show.
 
 ```
             ┌──────────────── same test case ────────────────┐
             ▼                                                 ▼
-  REFERENCE: supabase start                      TARGET: supabase-lite server
-  (Postgres + PostgREST + GoTrue)                (Hono + SQLite, port 54400)
+  REFERENCE: supabase start                      TARGET: lite start (@supabase/lite)
+  (Postgres + PostgREST + GoTrue)                (SQLite, port 54400)
             │                                                 │
             └──────► normalize ──► diff ──► classify ──► results.json ──► report page
 ```
 
 - **Black-box.** The kit only talks HTTP through `@supabase/supabase-js`. The target is a URL + key in the environment, so any other Supabase-compatible server can be tested the same way.
-- **Same data on both sides.** [`fixtures/seed.json`](fixtures/seed.json) is the only source of test data. [`fixtures/gen-seed.ts`](fixtures/gen-seed.ts) generates the Postgres and SQLite INSERTs from it, and CI fails if the generated files are stale.
+- **Same schema and data on both sides.** [`fixtures/schema.pg.sql`](fixtures/schema.pg.sql) is the one migration; Lite loads the same file and translates it to SQLite. [`fixtures/seed.json`](fixtures/seed.json) is the only source of test data; [`fixtures/gen-seed.ts`](fixtures/gen-seed.ts) writes the seed for each side (they differ only in how users are created), and CI fails if the generated files are stale. The Lite boot script also checks that the seed really loaded.
 - **Deterministic.** No LLMs, no randomness in verdicts. Every case orders its rows (`.order('id')`) unless ordering is what it tests.
-- **Pinned.** Supabase Lite is a git submodule pinned at [`olirice/supabase-lite@bf041d0`](https://github.com/olirice/supabase-lite/commit/bf041d07a38b0b2dc321c5ee15dc8b440ca1ca88). Its dependencies are pinned by [`targets/supabase-lite.package-lock.json`](targets/supabase-lite.package-lock.json). supabase-js and the Supabase CLI are pinned in `package.json` and the workflow.
+- **Pinned.** `@supabase/lite`, supabase-js and the Supabase CLI are pinned to exact versions in `package.json` and the workflow. Any other Lite version can be tested on demand (see [CI](#ci-and-the-report)).
 
 ## Severity
 
 | Level | Meaning | Example |
 |---|---|---|
-| **S1** wrong data, no error | Worst: the app silently shows wrong results | `like` ignores case, NULLs sort first, `[]` on bad input |
-| **S2** wrong shape or type | Same information, different JSON. Breaks typed apps | booleans as `1`/`0`, timestamps not normalized |
-| **S3** wrong error format | Both fail, with a different status or code. Breaks error handling | `QUERY_ERROR` instead of `42703` |
-| **bug** loud bug | Errors where Postgres works, and the error does not say the feature is unsupported | nested embedding fails with `no such column: posts.id` |
-| **S4** clearly unsupported | Errors and says the feature is unsupported, or Lite's own docs list it as missing. Acceptable for a lite version | full-text search, upsert |
+| **S1** wrong data, no error | Worst: the app silently shows wrong results | time-zone filters miss rows, `[]` on bad input |
+| **S2** wrong shape or type | Same information, different JSON. Breaks typed apps | timestamps returned as written, not in UTC |
+| **S3** wrong error format | Both fail, with a different status or code. Breaks error handling | `500 SUP` instead of `400 42703` |
+| **bug** loud bug | Errors where Postgres works, and the error does not say the feature is unsupported | a timestamp in Postgres's own format fails with a CHECK error |
+| **S4** clearly unsupported | Errors and says the feature is unsupported, or Lite's own docs list it as missing. Acceptable for a lite version | features listed as missing in Lite's docs |
 
 Declared gaps (S4) are fine for Lite. Silent wrong data (S1) is what hurts users, so it is ranked first. A loud bug sits between: the app breaks, and the error does not tell the developer why.
 
@@ -79,7 +80,7 @@ A few probe cases (for example "is the refresh token distinct from the access to
 
 ### Root causes
 
-Many failing cases share one cause (0/1 booleans alone break a filter, a type check and a write). Each case names its cause from [`cases/_rootCauses.ts`](cases/_rootCauses.ts), and the report groups failing cases by cause, so it shows how many distinct problems were found, not just how many cases failed. The attribution was made by reading the pinned Lite source. It is shown only for cases that actually fail, and failing cases without one are counted as "unattributed".
+Many failing cases share one cause (unmapped error codes alone account for six). Each case names its cause from [`cases/_rootCauses.ts`](cases/_rootCauses.ts), and the report groups failing cases by cause, so it shows how many distinct problems were found, not just how many cases failed. Lite's source is not public, so attribution comes from its published docs (STATUS.md, LIMITATIONS.md, linked from each cause) and from probing it. A cause is shown only for cases that actually fail, and failing cases without one are counted as "unattributed".
 
 Root causes also link to the reference-stack code that produces the correct behavior. Those links point at the PostgREST source (Haskell, v16.4) and the GoTrue source (Go, v2.197.0), pinned to the versions `supabase start` runs. Examples: the one line that hands `like` patterns to Postgres unchanged, the SQLSTATE → HTTP status table, the 206 rule, and the refresh-token generator. [`docs/reference-sources.md`](docs/reference-sources.md) walks through each one with excerpts.
 
@@ -87,15 +88,15 @@ Root causes also link to the reference-stack code that produces the correct beha
 
 | # | Category | File | What it covers |
 |---|---|---|---|
-| 1 | Filters | [`cases/01-filters.ts`](cases/01-filters.ts) | like/ilike (incl. Unicode), in, is, or/not, booleans, bad input, jsonb `cs`, full-text |
+| 1 | Filters | [`cases/01-filters.ts`](cases/01-filters.ts) | like/ilike (incl. Unicode), in, is, or/not, booleans, bad input, jsonb `cs`, full-text, timestamptz across offsets |
 | 2 | Ordering & pagination | [`cases/02-ordering.ts`](cases/02-ordering.ts) | NULL order asc/desc, collation, range, limit, `count: 'exact'`, head, 206 |
 | 3 | Data types | [`cases/03-types.ts`](cases/03-types.ts) | boolean, timestamptz, numeric, date, jsonb, `->>`, casts |
 | 4 | Errors | [`cases/04-errors.ts`](cases/04-errors.ts) | PGRST116, 22P02, 42703, PGRST205, PGRST100, 23502, 23505 |
 | 5 | Embedding | [`cases/05-embedding.ts`](cases/05-embedding.ts) | to-one, to-many, nested, alias, `!inner`, filters on embeds |
-| 6 | Writes | [`cases/06-writes.ts`](cases/06-writes.ts) | insert/update/delete + returning, minimal, bulk, count, upsert |
+| 6 | Writes | [`cases/06-writes.ts`](cases/06-writes.ts) | insert/update/delete + returning, minimal, bulk, count, upsert, timestamptz in Postgres's text format |
 | 7 | Auth | [`cases/07-auth.ts`](cases/07-auth.ts) | signUp/signIn shape, refresh token, refresh flow, getUser, signOut, error codes |
 | 8 | RLS | [`cases/08-rls.ts`](cases/08-rls.ts) | same policy, same rows for anon vs signed-in; WITH CHECK, plus a read-back by the owner to check a rejected row was not stored; USING on update |
-| 9 | Upgrade hazards | [`cases/09-upgrade.ts`](cases/09-upgrade.ts) | values Lite accepts that Postgres rejects. Not a full export-to-Postgres migration: each value is written to both backends and Postgres's verdict is compared |
+| 9 | Upgrade hazards | [`cases/09-upgrade.ts`](cases/09-upgrade.ts) | values Postgres rejects, which Lite must not store. Not a full export-to-Postgres migration: each value is written to both backends and Postgres's verdict is compared |
 
 A case looks like this:
 
@@ -124,44 +125,44 @@ Timestamps are not stripped globally, because their format is one of the things 
 
 ## Run it locally
 
-You need Node 20+ and Docker (the Supabase CLI runs the reference stack in containers).
+You need Node 22+ (`@supabase/lite` uses `node:sqlite`) and Docker (the Supabase CLI runs the reference stack in containers).
 
 ```bash
-git clone --recurse-submodules https://github.com/kashaffatimajaffrey-design/supalite-conformance
+git clone https://github.com/kashaff-codes/supalite-conformance
 cd supalite-conformance
-npm ci
-npm run setup:lite                 # installs Lite's pinned dependencies inside the submodule
+npm ci                             # includes the pinned @supabase/lite
 
 npx supabase start                 # reference: applies supabase/migrations + supabase/seed.sql
 npm run env                        # writes .env with the reference URL and key from `supabase status`
 
 npm run lite                       # target: Lite on http://127.0.0.1:54400 (leave running)
 npm run conformance                # in a second terminal: prints a pass/S1–S4 table
+npm run cli-checks                 # the `lite db reset` checks
 npm run report                     # site/index.html
 ```
+
+`npm run lite` resets `targets/lite/` (`lite db reset --hard`), starts `lite start --no-admin`, and checks every table has its seeded rows before printing the URL. Lite's telemetry is switched off for the kit's runs.
 
 No Docker? `npm run conformance -- --target-only` runs every case against Lite alone and records the raw answers without classifying them.
 
 Other flags: `--only <text>` runs cases whose id contains the text; `--fail-on S1` exits non-zero if any S1 (or worse) is found.
 
-If `better-sqlite3` fails to build on Windows, run the project inside WSL2 Ubuntu.
-
-After changing `fixtures/seed.json` or `fixtures/schema.pg.sql`, run `npm run seed` and then `npx supabase db reset`.
+After changing `fixtures/seed.json` or `fixtures/schema.pg.sql`, run `npm run seed`, then `npx supabase db reset`; `npm run lite` reloads Lite by itself.
 
 ## CI and the report
 
 [`.github/workflows/conformance.yml`](.github/workflows/conformance.yml) runs on every push, on pull requests, weekly, and on demand. It:
 
 1. installs the pinned Supabase CLI with `supabase/setup-cli` and runs `supabase start`, skipping services the kit does not use (studio, storage, realtime, edge runtime, logflare, vector, imgproxy, postgres-meta);
-2. starts Lite, runs the cases, builds the report;
+2. starts Lite, runs the cases and the CLI checks, builds the report;
 3. writes a summary table to the job summary and uploads `results/` as an artifact;
 4. on the default branch, publishes the report to GitHub Pages.
 
-The report header shows the versions tested (Lite commit, supabase-js, Supabase CLI, kit commit) so anyone can reproduce the results.
+The report header shows the versions tested (`@supabase/lite`, supabase-js, Supabase CLI, kit commit) so anyone can reproduce the results.
 
 To turn on Pages once: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
-**Testing a fix to Lite.** Actions → conformance → Run workflow, then fill in `lite_repo` (for example `your-name/supabase-lite`) and `lite_ref` (a branch or commit). The run tests that version instead of the pinned one, and its job summary shows the new counts. These runs never publish the report, which always shows the pinned upstream.
+**Testing another Lite version.** Actions → conformance → Run workflow, then fill in `lite_version`: a version (`0.12.0`) or a tag (`latest`, `next`). The run installs that version from npm instead of the pinned one, and its job summary shows the new counts. These runs never publish the report, which always shows the pinned version.
 
 Differences do not fail the build; they are the output. The build fails only if the kit itself is broken (a case throws on the reference side) or a check fails (stale seed, unit tests, types).
 
@@ -169,23 +170,25 @@ Differences do not fail the build; they are the output. The build fails only if 
 
 ```
 targets/
-  supabase-lite/                 git submodule, pinned @ bf041d0
-  supabase-lite.package-lock.json  pins Lite's npm dependencies
-  lite-boot.ts                   starts Lite on :54400 with auth + RLS on, loads schema + seed
+  lite/supabase/                 a Lite project: config.toml (port, fixed local-only keys),
+                                 migrations/ and seed.sql (generated)
+  lite-boot.ts                   resets and starts Lite on :54400, checks the seed loaded
   config.ts                      REFERENCE_URL/KEY, TARGET_URL/KEY (from env or .env)
 fixtures/
   seed.json                      the one source of truth for test data
-  schema.pg.sql                  Postgres schema + RLS policies
-  schema.sqlite.sql              SQLite schema
-  policies.lite.ts               the same RLS policies, in Lite's policy() API
-  gen-seed.ts                    seed.json → INSERTs for both databases
-supabase/                        created by `supabase init`; migration and seed.sql are generated
+  schema.pg.sql                  the one schema + RLS policies, for both sides
+  gen-seed.ts                    writes the migration and seed for both sides
+supabase/                        reference project; migration and seed.sql are generated
+scripts/
+  cli-checks.ts                  `lite db reset` checks
+  write-env.ts                   `npm run env`
 src/
   defineCase.ts  runner.ts  normalize.ts  classify.ts
   normalize.test.ts  classify.test.ts   unit tests for the kit itself
   report/build.ts  report/template.html
 cases/01-filters.ts … 09-upgrade.ts
 cases/_rootCauses.ts             root-cause list the report groups failures by
+docs/lite-findings.md            the findings, one by one, with repro
 docs/postgres-vs-sqlite.md       one-page gap write-up
 docs/reference-sources.md        PostgREST (Haskell) / GoTrue (Go) code behind each root cause
 ```
@@ -193,7 +196,8 @@ docs/reference-sources.md        PostgREST (Haskell) / GoTrue (Go) code behind e
 ## Scope
 
 - In scope: PostgREST data API (`supabase.from(...)`), GoTrue email/password auth, RLS.
-- Out of scope: Storage, Realtime, Edge Functions. They are out of scope for Lite too.
+- Also checked: `lite db reset` with the migration and seed (`npm run cli-checks`).
+- Not yet: Storage (experimental in Lite), `lite upgrade`, Lite's PGlite and Postgres backends. Realtime and Edge Functions are not in Lite yet.
 - No fixes to Lite live here. This repo only measures.
 - No compatibility percentage is claimed. The report lists what was measured, case by case.
 
@@ -201,14 +205,12 @@ See [`docs/postgres-vs-sqlite.md`](docs/postgres-vs-sqlite.md) for the underlyin
 
 ## Upstream
 
-The findings went back to the project:
-
-- **Issue** [olirice/supabase-lite#2](https://github.com/olirice/supabase-lite/issues/2): every silent-wrong-data difference, with the call, both results, and where it comes from in Lite's code.
-- **Pull request** [olirice/supabase-lite#1](https://github.com/olirice/supabase-lite/pull/1): makes `like` case-sensitive and NULL ordering match Postgres. Run against that branch, this kit goes from 33 to 36 passing cases and from 15 to 12 S1 findings, with no other change ([run](https://github.com/kashaffatimajaffrey-design/supalite-conformance/actions/runs/37139264354)).
+- **@supabase/lite** (current target): its source repository is not public, so there is no public issue tracker to file in. The findings are written up for its maintainers in [`docs/lite-findings.md`](docs/lite-findings.md), each with a supabase-js call that reproduces it.
+- **olirice/supabase-lite** (the earlier prototype): issue [olirice/supabase-lite#2](https://github.com/olirice/supabase-lite/issues/2) listed every silent-wrong-data difference, and pull request [olirice/supabase-lite#1](https://github.com/olirice/supabase-lite/pull/1) made `like` case-sensitive and NULL ordering match Postgres. Against that branch the kit went from 33 to 36 passing cases and from 15 to 12 S1 findings, with no other change ([run](https://github.com/kashaff-codes/supalite-conformance/actions/runs/37139264354)). The official Lite gets both right.
 
 ## Credits
 
-- Target: [olirice/supabase-lite](https://github.com/olirice/supabase-lite) by Oliver Rice (MIT, per its `package.json`).
+- Target: [`@supabase/lite`](https://www.npmjs.com/package/@supabase/lite) by Supabase (Apache-2.0), used unmodified from npm. Earlier target: [olirice/supabase-lite](https://github.com/olirice/supabase-lite) by Oliver Rice (MIT, per its `package.json`).
 - Reference behavior: [Supabase](https://github.com/supabase/supabase), [supabase-js](https://github.com/supabase/supabase-js), the [PostgREST docs](https://docs.postgrest.org) and source, the [GoTrue source](https://github.com/supabase/auth) and the [PostgreSQL docs](https://www.postgresql.org/docs/).
 - Built by Kashaf Fatima with [Claude Code](https://claude.com/claude-code).
 

@@ -64,7 +64,7 @@ defineCase({
 defineCase({
   id: 'errors.malformed-or',
   category: 'errors',
-  rootCause: 'error-codes-not-mapped',
+  rootCause: 'malformed-filter-accepted',
   why: 'An `or` filter the parser cannot read: 400, PGRST100.',
   docs: DOCS.errors,
   run: (sb) => sb.from('people').select('id').or('id.eq'),

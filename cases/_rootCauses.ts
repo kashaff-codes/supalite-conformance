@@ -77,6 +77,11 @@ export const ROOT_CAUSES = {
     detail: 'SQLite errors come back with SQLite\'s message and a status and code PostgREST would not use. PostgREST returns 42703 (unknown column), 23502 (NOT NULL), 23505 (UNIQUE, status 409), 22P02, 22001, PGRST100, PGRST205, which apps check for.',
     reference: [hs('Error.hs', '541-597'), hs('Error.hs', '146'), hs('Error.hs', '232-242')],
   },
+  'malformed-filter-accepted': {
+    title: 'A filter PostgREST cannot parse is accepted',
+    detail: '`or=(id.eq)` has no value. PostgREST rejects it with 400 PGRST100 ("failed to parse logic tree"); Lite answers 200 with no rows, so the bug in the app goes unnoticed.',
+    reference: [hs('Error.hs', '146')],
+  },
   'fts-approximation': {
     title: 'Full-text search is approximated',
     detail: 'On SQLite, textSearch is a LIKE-based approximation without Postgres parsing or stemming, so a search Postgres matches can return no rows, with no error.',
