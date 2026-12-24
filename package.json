@@ -13,6 +13,7 @@
     "env": "tsx scripts/write-env.ts",
     "lite": "tsx targets/lite-boot.ts",
     "cli-checks": "tsx scripts/cli-checks.ts",
+    "upgrade-check": "tsx scripts/upgrade-check.ts",
     "conformance": "tsx src/runner.ts",
     "report": "tsx src/report/build.ts",
     "typecheck": "tsc --noEmit",

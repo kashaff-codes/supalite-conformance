@@ -19,17 +19,19 @@ import { LITE_PORT, LITE_PUBLISHABLE_KEY } from './config.ts';
 import { expectedCounts, seed } from '../fixtures/gen-seed.ts';
 import { isMain } from '../src/isMain.ts';
 
-const projectDir = fileURLToPath(new URL('./lite/', import.meta.url));
+const defaultProjectDir = fileURLToPath(new URL('./lite/', import.meta.url));
 const liteCli = fileURLToPath(new URL('../node_modules/@supabase/lite/dist/cli/index.js', import.meta.url));
-const SECRET_KEY = 'sb_secret_conformance_kit_local_only';
-const env = { ...process.env, LITE_TELEMETRY: '0', DO_NOT_TRACK: '1' };
+export const LITE_SECRET_KEY = 'sb_secret_conformance_kit_local_only';
+export const liteEnv = { ...process.env, LITE_TELEMETRY: '0', DO_NOT_TRACK: '1' };
+export { liteCli };
+const env = liteEnv;
 
 export function liteVersion(): string {
   const pkg = fileURLToPath(new URL('../node_modules/@supabase/lite/package.json', import.meta.url));
   return JSON.parse(readFileSync(pkg, 'utf8')).version;
 }
 
-function resetDatabase(): void {
+function resetDatabase(projectDir: string): void {
   const r = spawnSync(process.execPath, [liteCli, '--no-telemetry', 'db', 'reset', '--hard'], {
     cwd: projectDir,
     env,
@@ -55,7 +57,7 @@ async function waitForServer(url: string, ms = 30_000): Promise<void> {
 
 /** Every table has the seeded row count and every seeded user can sign in. */
 async function checkSeed(url: string): Promise<void> {
-  const admin = createClient(url, SECRET_KEY, { auth: { persistSession: false } });
+  const admin = createClient(url, LITE_SECRET_KEY, { auth: { persistSession: false } });
   const problems: string[] = [];
   for (const [table, n] of Object.entries(expectedCounts())) {
     const { count, error } = await admin.from(table).select('*', { count: 'exact', head: true });
@@ -69,14 +71,19 @@ async function checkSeed(url: string): Promise<void> {
   if (problems.length) throw new Error(`Lite started but the seed is not what the reference has:\n  ${problems.join('\n  ')}`);
 }
 
-export async function bootLite() {
-  resetDatabase();
+/**
+ * Resets and starts a Lite project. Defaults to targets/lite on LITE_PORT; the upgrade
+ * check passes a copy of that project with its own port.
+ */
+export async function bootLite(opts: { projectDir?: string; port?: number } = {}) {
+  const projectDir = opts.projectDir ?? defaultProjectDir;
+  resetDatabase(projectDir);
   const child = spawn(process.execPath, [liteCli, '--no-telemetry', 'start', '--no-admin'], {
     cwd: projectDir,
     env,
     stdio: ['ignore', 'inherit', 'inherit'],
   });
-  const url = `http://127.0.0.1:${LITE_PORT}`;
+  const url = `http://127.0.0.1:${opts.port ?? LITE_PORT}`;
   const exited = new Promise<never>((_, reject) =>
     child.once('exit', (code) => reject(new Error(`lite start exited with code ${code}`))),
   );

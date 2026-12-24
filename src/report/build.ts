@@ -16,6 +16,9 @@ const results = JSON.parse(readFileSync(input, 'utf8'));
 // Lite CLI checks (npm run cli-checks), shown as their own section when present.
 const cliChecks = root('results/cli-checks.json');
 if (existsSync(cliChecks)) results.cliChecks = JSON.parse(readFileSync(cliChecks, 'utf8'));
+// lite upgrade checks (npm run upgrade-check), likewise.
+const upgradeChecks = root('results/upgrade-checks.json');
+if (existsSync(upgradeChecks)) results.upgradeChecks = JSON.parse(readFileSync(upgradeChecks, 'utf8'));
 const template = readFileSync(fileURLToPath(new URL('./template.html', import.meta.url)), 'utf8');
 
 // Safe to embed in <script type="application/json">.

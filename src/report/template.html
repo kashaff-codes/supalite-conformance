@@ -166,6 +166,12 @@
     <div class="rc-list" id="cli-list"></div>
   </section>
 
+  <section aria-label="Upgrade checks" id="upgrade-section" hidden>
+    <h2 class="sec">Upgrading to Supabase (<code>lite upgrade</code>)</h2>
+    <p class="sec-note">A copy of the Lite project gets rows written the way an app writes them, then <code>lite upgrade --target local</code> moves it to a local Supabase. Then every row, sign-in, RLS and all the cases above are checked again on the upgraded project. Details in <code>results/upgrade-checks.json</code>; written up in <code>docs/lite-findings.md</code>.</p>
+    <div class="rc-list" id="upgrade-list"></div>
+  </section>
+
   <h2 class="sec">Cases</h2>
 
   <div class="controls">
@@ -304,6 +310,20 @@
         el('h3', {}, el('span', { class: 'badge b-' + (c.pass ? 'pass' : 'bug'), text: c.pass ? 'pass' : 'bug' }), el('span', {}, c.id + ' · ', inline(c.title))),
         el('p', {}, el('b', { text: 'Postgres / Supabase CLI: ' }), inline(c.expected)),
         el('p', {}, el('b', { text: `Lite ${cli.liteVersion}: ` }), inline(c.observed))));
+    }
+  }
+
+  // Upgrade checks (optional; added by build.ts when results/upgrade-checks.json exists)
+  const up = R.upgradeChecks;
+  if (up && up.checks && up.checks.length) {
+    document.getElementById('upgrade-section').hidden = false;
+    const list = document.getElementById('upgrade-list');
+    for (const c of up.checks) {
+      const label = c.pass === null ? 'not run' : c.pass ? 'pass' : 'bug';
+      list.append(el('div', { class: 'rc', id: c.id },
+        el('h3', {}, el('span', { class: 'badge b-' + (c.pass === null ? 'unverified' : c.pass ? 'pass' : 'bug'), text: label }), el('span', {}, c.id + ' · ', inline(c.title))),
+        c.expected ? el('p', {}, el('b', { text: 'Expected: ' }), inline(c.expected)) : null,
+        el('p', {}, el('b', { text: `Lite ${up.liteVersion} → Supabase CLI ${up.supabaseCli}: ` }), inline(c.observed))));
     }
   }
 
