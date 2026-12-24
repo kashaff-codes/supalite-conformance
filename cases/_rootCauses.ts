@@ -9,7 +9,7 @@
  * attributed from its published docs (STATUS.md and LIMITATIONS.md ship in the npm
  * package, linked below) and from probing it. Causes the official Lite no longer shows
  * (e.g. case-insensitive LIKE) are kept, worded neutrally, so a regression is still
- * explained; the notes written for the earlier prototype are in the `v1-prototype` tag.
+ * explained; the notes written for the earlier prototype are in commit 75197bc.
  */
 export interface SourceRef {
   /** e.g. "PostgREST (Haskell) · SqlFragment.hs:432" */
