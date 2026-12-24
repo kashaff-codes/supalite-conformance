@@ -123,8 +123,8 @@ function versions(): Record<string, string> {
     }
   };
   return {
-    'supabase-lite repo': process.env.LITE_REPO ?? 'olirice/supabase-lite',
-    'supabase-lite commit': process.env.LITE_COMMIT ?? sh('git -C targets/supabase-lite rev-parse HEAD'),
+    '@supabase/lite': pkg('node_modules/@supabase/lite/package.json'),
+    'Lite database': process.env.LITE_DRIVER ?? 'SQLite (sqlite-postgres)',
     '@supabase/supabase-js': pkg('node_modules/@supabase/supabase-js/package.json'),
     'supabase CLI': process.env.SUPABASE_CLI_VERSION ?? sh('npx --no-install supabase --version'),
     'kit commit': process.env.GITHUB_SHA ?? sh('git rev-parse HEAD'),

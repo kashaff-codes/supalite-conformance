@@ -128,9 +128,18 @@ defineCase({
   rootCause: 'upsert-not-implemented',
   why: 'Upsert on a unique column updates the existing row (INSERT ... ON CONFLICT DO UPDATE).',
   docs: DOCS.upsert,
-  knownGap: 'Upsert is listed as not implemented in Lite docs/api-gap-analysis.md.',
   setup: (sb, ctx) => sb.from('scratch').insert({ label: label(ctx, 'up'), qty: 1 }).throwOnError(),
   run: (sb, ctx) =>
     sb.from('scratch').upsert({ label: label(ctx, 'up'), qty: 2 }, { onConflict: 'label' }).select('qty'),
+  teardown: cleanup,
+});
+
+defineCase({
+  id: 'writes.timestamptz.postgres-text-format',
+  category: 'writes',
+  rootCause: 'timestamp-input-formats',
+  why: '"2024-03-10 08:00:00+00" is how Postgres itself prints a timestamptz (psql, pg_dump, COPY). Postgres accepts it back.',
+  docs: 'https://www.postgresql.org/docs/current/datatype-datetime.html#DATATYPE-DATETIME-INPUT',
+  run: (sb, ctx) => sb.from('scratch').insert({ label: label(ctx, 'ts'), at: '2024-03-10 08:00:00+00' }).select('at'),
   teardown: cleanup,
 });

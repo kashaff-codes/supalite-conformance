@@ -5,3 +5,5 @@ site/
 supabase/.branches
 supabase/.temp
 *.log
+targets/lite/supabase/.temp/
+targets/lite/.env

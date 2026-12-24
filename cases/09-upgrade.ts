@@ -3,9 +3,9 @@ import { DOCS } from './_helpers.ts';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CaseContext } from '../src/defineCase.ts';
 
-// Upgrade check: data that Lite accepts today but Postgres rejects. An app that
-// "graduates" from Lite to Supabase cannot migrate these rows without fixing them.
-// Each case writes the value and reads it back; Postgres should refuse the write.
+// Upgrade check: data Postgres rejects. If Lite stores it, an app that upgrades to
+// Supabase (`lite upgrade`) cannot move those rows without fixing them first.
+// Each case writes the value and reads it back; Postgres refuses the write.
 
 const cleanup = (sb: SupabaseClient, ctx: CaseContext) => sb.from('scratch').delete().like('label', `${ctx.runId}-up%`);
 
@@ -21,8 +21,8 @@ function writeAndRead(row: Record<string, unknown>, column: string) {
 defineCase({
   id: 'upgrade.text-in-integer-column',
   category: 'upgrade',
-  rootCause: 'no-input-type-validation',
-  why: 'SQLite type affinity stores "abc" in an INTEGER column; Postgres rejects it (22P02).',
+  rootCause: 'error-codes-not-mapped',
+  why: 'Postgres rejects "abc" for an integer column (22P02). SQLite type affinity would store it.',
   docs: DOCS.pgErrors,
   run: writeAndRead({ qty: 'abc' }, 'qty'),
   teardown: cleanup,
@@ -31,8 +31,8 @@ defineCase({
 defineCase({
   id: 'upgrade.impossible-date',
   category: 'upgrade',
-  rootCause: 'no-input-type-validation',
-  why: 'SQLite stores "2024-02-30" as text; Postgres rejects it (22008).',
+  rootCause: 'impossible-dates-accepted',
+  why: 'Postgres rejects "2024-02-30" (22008). Stored anyway, it blocks the move to Supabase.',
   docs: DOCS.pgErrors,
   run: writeAndRead({ due: '2024-02-30' }, 'due'),
   teardown: cleanup,
@@ -41,8 +41,8 @@ defineCase({
 defineCase({
   id: 'upgrade.varchar-overflow',
   category: 'upgrade',
-  rootCause: 'no-input-type-validation',
-  why: 'SQLite ignores VARCHAR(5) length; Postgres rejects longer values (22001).',
+  rootCause: 'error-codes-not-mapped',
+  why: 'Postgres rejects a value longer than VARCHAR(5) (22001). SQLite ignores the length.',
   docs: DOCS.pgErrors,
   run: writeAndRead({ code: 'TOO-LONG' }, 'code'),
   teardown: cleanup,

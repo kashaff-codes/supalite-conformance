@@ -29,6 +29,6 @@ if (!vars.API_URL || !vars.ANON_KEY) {
 }
 writeFileSync(
   `${root}.env`,
-  `REFERENCE_URL=${vars.API_URL}\nREFERENCE_KEY=${vars.ANON_KEY}\nTARGET_URL=http://127.0.0.1:54400\n`,
+  `REFERENCE_URL=${vars.API_URL}\nREFERENCE_KEY=${vars.ANON_KEY}\n`,
 );
 console.log(`wrote .env (REFERENCE_URL=${vars.API_URL})`);

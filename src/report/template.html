@@ -5,16 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Supabase Lite Conformance</title>
 <link rel="icon" href="data:,">
-<meta name="description" content="Differential conformance results: the same supabase-js calls against Supabase (Postgres) and Supabase Lite (SQLite), every difference classified by severity.">
+<meta name="description" content="Differential conformance results: the same supabase-js calls against Supabase (Postgres) and Supabase Lite (@supabase/lite on SQLite), every difference classified by severity.">
 <!-- Link previews (LinkedIn, Slack, email). -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="supalite-conformance">
 <meta property="og:title" content="Supabase Lite conformance report">
-<meta property="og:description" content="The same supabase-js calls against Supabase (Postgres) and Supabase Lite (SQLite). Every difference classified by severity and grouped by root cause.">
+<meta property="og:description" content="The same supabase-js calls against Supabase (Postgres) and Supabase Lite (@supabase/lite on SQLite). Every difference classified by severity and grouped by root cause.">
 <meta property="og:url" content="https://kashaffatimajaffrey-design.github.io/supalite-conformance/">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Supabase Lite conformance report">
-<meta name="twitter:description" content="The same supabase-js calls against Supabase (Postgres) and Supabase Lite (SQLite). Every difference classified by severity and grouped by root cause.">
+<meta name="twitter:description" content="The same supabase-js calls against Supabase (Postgres) and Supabase Lite (@supabase/lite on SQLite). Every difference classified by severity and grouped by root cause.">
 <style>
   :root {
     --bg: #fbfbfa;
@@ -143,7 +143,7 @@
 <div class="wrap">
   <header>
     <h1>Supabase Lite conformance</h1>
-    <p>The same supabase-js calls, sent to real Supabase (Postgres) and to Supabase Lite (SQLite). Every difference is classified by how much it hurts an app.</p>
+    <p>The same supabase-js calls, sent to real Supabase (Postgres) and to Supabase Lite (@supabase/lite on SQLite). Every difference is classified by how much it hurts an app.</p>
     <p class="disclaimer">Community project. Not affiliated with or endorsed by Supabase. This page reports what was measured, nothing more.</p>
     <div class="versions" id="versions"></div>
   </header>
@@ -156,8 +156,14 @@
 
   <section aria-label="Root causes" id="rc-section" hidden>
     <h2 class="sec" id="rc-head"></h2>
-    <p class="sec-note">Several cases can fail for the same reason, so failing cases are grouped by root cause. Attribution was made by reading the pinned Lite source; each group is ranked by its worst verdict. "Reference source" links point to the PostgREST (Haskell) or GoTrue (Go) code that defines the correct behavior.</p>
+    <p class="sec-note">Several cases can fail for the same reason, so failing cases are grouped by root cause. Lite's source is not public, so attribution comes from its published docs and from probing it; each group is ranked by its worst verdict. "Reference source" links point to the PostgREST (Haskell) or GoTrue (Go) code that defines the correct behavior; "In Lite" links point to Lite's own docs.</p>
     <div class="rc-list" id="rc-list"></div>
+  </section>
+
+  <section aria-label="CLI checks" id="cli-section" hidden>
+    <h2 class="sec">Migrations and seed (<code>lite db reset</code>)</h2>
+    <p class="sec-note">Not API calls: a tiny project is loaded with the Lite CLI and compared with what Postgres and the Supabase CLI do. Exact files in <code>results/cli-checks.json</code>; written up in <code>docs/lite-findings.md</code>.</p>
+    <div class="rc-list" id="cli-list"></div>
   </section>
 
   <h2 class="sec">Cases</h2>
@@ -211,12 +217,11 @@
   const vbox = document.getElementById('versions');
   const meta = R.meta;
   const vs = Object.assign({}, meta.versions);
-  const liteSha = vs['supabase-lite commit'] || '';
   for (const [k, v] of Object.entries(vs)) {
     const val = /commit/.test(k) && /^[0-9a-f]{7,40}$/.test(v) ? v.slice(0, 7) : v;
     let b = el('b', { text: val });
-    if (k === 'supabase-lite commit' && /^[0-9a-f]{7,40}$/.test(liteSha)) {
-      b = el('a', { href: 'https://github.com/' + (vs['supabase-lite repo'] || 'olirice/supabase-lite') + '/commit/' + liteSha }, el('b', { text: val }));
+    if (k === '@supabase/lite' && /^[0-9][\w.-]*$/.test(v)) {
+      b = el('a', { href: 'https://www.npmjs.com/package/@supabase/lite/v/' + v }, el('b', { text: v }));
     }
     vbox.append(el('span', {}, k + ' ', b));
   }
@@ -282,7 +287,23 @@
         (g.rc.reference && g.rc.reference.length)
           ? el('p', { class: 'rc-ref' }, 'Reference source: ', ...g.rc.reference.flatMap((r, i) => [i ? ' · ' : '', el('a', { href: r.url, rel: 'noopener', text: r.label })]))
           : null,
+        (g.rc.target && g.rc.target.length)
+          ? el('p', { class: 'rc-ref' }, 'In Lite: ', ...g.rc.target.flatMap((r, i) => [i ? ' · ' : '', el('a', { href: r.url, rel: 'noopener', text: r.label })]))
+          : null,
         chips));
+    }
+  }
+
+  // CLI checks (optional; added by build.ts when results/cli-checks.json exists)
+  const cli = R.cliChecks;
+  if (cli && cli.checks && cli.checks.length) {
+    document.getElementById('cli-section').hidden = false;
+    const list = document.getElementById('cli-list');
+    for (const c of cli.checks) {
+      list.append(el('div', { class: 'rc', id: c.id },
+        el('h3', {}, el('span', { class: 'badge b-' + (c.pass ? 'pass' : 'bug'), text: c.pass ? 'pass' : 'bug' }), el('span', {}, c.id + ' · ', inline(c.title))),
+        el('p', {}, el('b', { text: 'Postgres / Supabase CLI: ' }), inline(c.expected)),
+        el('p', {}, el('b', { text: `Lite ${cli.liteVersion}: ` }), inline(c.observed))));
     }
   }
 

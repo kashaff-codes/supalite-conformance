@@ -1,7 +1,7 @@
 import { defineCase } from '../src/defineCase.ts';
 import { ALICE, BOB, DOCS } from './_helpers.ts';
 
-// Policies (schema.pg.sql / policies.lite.ts): anon sees public notes; a signed-in
+// Policies (fixtures/schema.pg.sql, loaded on both sides): anon sees public notes; a signed-in
 // user sees public notes plus their own, and may only write their own.
 
 defineCase({

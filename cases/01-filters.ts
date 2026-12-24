@@ -104,7 +104,7 @@ defineCase({
   id: 'filters.gt.invalid-integer',
   category: 'filters',
   rootCause: 'no-input-type-validation',
-  why: 'Postgres rejects "abc" for an integer column (400, 22P02); SQLite compares it as text.',
+  why: 'Postgres rejects "abc" for an integer column (400, 22P02). Comparing it as text instead returns rows silently.',
   docs: DOCS.pgErrors,
   run: (sb) => sb.from('people').select('id').gt('id', 'abc'),
 });
@@ -121,9 +121,18 @@ defineCase({
 defineCase({
   id: 'filters.text-search',
   category: 'filters',
-  rootCause: 'fts-unsupported',
+  rootCause: 'fts-approximation',
   why: 'Full-text search (`fts`) is Postgres-specific.',
   docs: DOCS.fts,
-  knownGap: 'Full-text search is listed as not implemented in Lite docs/api-gap-analysis.md.',
+  knownGap: 'Lite STATUS.md marks textSearch as partial on SQLite (a LIKE-based approximation); LIMITATIONS.md says not implemented.',
   run: (sb) => sb.from('posts').select('id').textSearch('title', 'compilers').order('id'),
+});
+
+defineCase({
+  id: 'filters.timestamptz.offset',
+  category: 'filters',
+  rootCause: 'timestamps-stored-as-text',
+  why: 'Row 2 was written as 15:30+05:00, which is 10:30 UTC. Postgres compares instants, so it is before 12:00 UTC; comparing the text puts it after.',
+  docs: DOCS.types,
+  run: (sb) => sb.from('people').select('id').lt('created_at', '2024-01-15T12:00:00Z').order('id'),
 });

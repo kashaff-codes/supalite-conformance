@@ -7,12 +7,8 @@ on:
     - cron: '17 6 * * 1' # weekly, Monday 06:17 UTC
   workflow_dispatch:
     inputs:
-      lite_repo:
-        description: 'Test a different supabase-lite, e.g. a fork with a fix (owner/repo). Leave empty for the pinned upstream.'
-        required: false
-        default: ''
-      lite_ref:
-        description: 'Branch, tag or commit in that repo. Runs with this set do not publish the report.'
+      lite_version:
+        description: 'Test another @supabase/lite from npm instead of the pinned one: a version (0.12.0) or a tag (latest, next). Runs with this set do not publish the report.'
         required: false
         default: ''
 
@@ -32,8 +28,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
 
       - uses: actions/setup-node@v4
         with:
@@ -44,21 +38,16 @@ jobs:
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
 
-      - name: Use a different Lite (only when lite_ref is given)
-        if: inputs.lite_ref != ''
-        env:
-          LITE_REPO: ${{ inputs.lite_repo || 'olirice/supabase-lite' }}
-          LITE_REF: ${{ inputs.lite_ref }}
-        run: |
-          git -C targets/supabase-lite fetch "https://github.com/$LITE_REPO.git" "$LITE_REF"
-          git -C targets/supabase-lite checkout --detach FETCH_HEAD
-          echo "LITE_REPO=$LITE_REPO" >> "$GITHUB_ENV"
-          git -C targets/supabase-lite log -1 --format='Testing %h %s'
+      - name: Install kit (with the pinned @supabase/lite)
+        run: npm ci --no-audit --no-fund
 
-      - name: Install kit and Lite
+      - name: Use another @supabase/lite (only when lite_version is given)
+        if: inputs.lite_version != ''
+        env:
+          LITE_VERSION: ${{ inputs.lite_version }}
         run: |
-          npm ci --no-audit --no-fund
-          npm run setup:lite
+          npm install --no-save --no-audit --no-fund "@supabase/lite@$LITE_VERSION"
+          node -p '"Testing @supabase/lite " + require("./node_modules/@supabase/lite/package.json").version'
 
       - name: Check generated seed files, unit tests, types
         run: |
@@ -72,14 +61,22 @@ jobs:
           supabase start -x studio,storage-api,realtime,edge-runtime,logflare,vector,imgproxy,postgres-meta
           npm run env   # writes .env from `supabase status`, same as on a laptop
 
-      - name: Start target (Supabase Lite on :54400)
+      - name: Start target (@supabase/lite on SQLite, :54400; checks the seed loaded)
         run: |
           nohup npm run lite > lite.log 2>&1 &
-          for i in $(seq 1 60); do curl -sf http://127.0.0.1:54400/health && exit 0; sleep 1; done
+          for i in $(seq 1 90); do
+            grep -q '^TARGET_URL=' lite.log && { cat lite.log; exit 0; }
+            pgrep -f lite-boot > /dev/null || break
+            sleep 1
+          done
           cat lite.log; exit 1
 
       - name: Run conformance cases
         run: npm run conformance
+
+      - name: Check the Lite CLI (migrations and seed)
+        if: always()
+        run: npm run cli-checks
 
       - name: Build report
         if: always()
@@ -90,6 +87,14 @@ jobs:
           echo "::group::Per-case outputs (reference vs target)"
           node -e 'for (const c of require("./results/results.json").cases) console.log(c.verdict.padEnd(5), c.id, "\n  REF", JSON.stringify(c.reference), "\n  TGT", JSON.stringify(c.target))'
           echo "::endgroup::"
+          # One annotation with every non-passing case, readable from the checks API.
+          node -e '
+            const r = require("./results/results.json"); const t = r.totals;
+            const lines = r.cases.filter((c) => c.verdict !== "pass").map((c) => `${c.verdict} ${c.id} | REF ${JSON.stringify(c.reference)} | TGT ${JSON.stringify(c.target)}`.slice(0, 600));
+            let cli = []; try { cli = require("./results/cli-checks.json").checks.map((c) => `${c.pass ? "pass" : "FAIL"} ${c.id} ${c.observed}`); } catch {}
+            const head = `${r.cases.length} cases: ${t.pass} pass, ${t.S1} S1, ${t.S2} S2, ${t.S3} S3, ${t.bug} bug, ${t.S4} S4 (${r.meta.versions["@supabase/lite"]})`;
+            const msg = [head, ...lines, ...cli].join("\n").replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+            console.log(`::notice title=Conformance summary::${msg}`);'
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -102,13 +107,13 @@ jobs:
           if-no-files-found: ignore
 
       - uses: actions/upload-pages-artifact@v3
-        if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && inputs.lite_ref == ''
+        if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && inputs.lite_version == ''
         with:
           path: site
 
   deploy-pages:
     needs: conformance
-    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && inputs.lite_ref == ''
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && inputs.lite_version == ''
     runs-on: ubuntu-latest
     # Requires Settings → Pages → Source: "GitHub Actions". Until that is set, this job
     # fails without failing the workflow.

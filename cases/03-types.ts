@@ -13,8 +13,8 @@ defineCase({
 defineCase({
   id: 'types.timestamptz.format',
   category: 'types',
-  rootCause: 'timestamps-not-normalized',
-  why: 'Postgres normalizes timestamptz to ISO 8601 in UTC; SQLite returns the text as inserted.',
+  rootCause: 'timestamps-stored-as-text',
+  why: 'Postgres normalizes timestamptz to ISO 8601 in UTC; a target that stores text returns it as inserted.',
   docs: DOCS.types,
   run: (sb) => sb.from('people').select('id,created_at').in('id', [1, 2, 3, 4, 5, 7]).order('id'),
 });

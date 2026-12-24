@@ -2,17 +2,17 @@
   "name": "supalite-conformance",
   "version": "0.1.0",
   "private": true,
-  "description": "Differential conformance tests: the same supabase-js calls against Supabase (Postgres) and Supabase Lite (SQLite), with every difference classified by severity.",
+  "description": "Differential conformance tests: the same supabase-js calls against Supabase (Postgres) and Supabase Lite (@supabase/lite on SQLite), with every difference classified by severity.",
   "type": "module",
   "license": "MIT",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "setup:lite": "node -e \"require('fs').copyFileSync('targets/supabase-lite.package-lock.json','targets/supabase-lite/package-lock.json')\" && npm ci --prefix targets/supabase-lite --no-audit --no-fund",
     "seed": "tsx fixtures/gen-seed.ts",
     "env": "tsx scripts/write-env.ts",
     "lite": "tsx targets/lite-boot.ts",
+    "cli-checks": "tsx scripts/cli-checks.ts",
     "conformance": "tsx src/runner.ts",
     "report": "tsx src/report/build.ts",
     "typecheck": "tsc --noEmit",
@@ -22,7 +22,9 @@
     "@supabase/supabase-js": "2.117.2"
   },
   "devDependencies": {
+    "@supabase/lite": "0.11.0",
     "@types/node": "^20.17.10",
+    "bcryptjs": "3.0.3",
     "supabase": "2.119.0",
     "tsx": "4.23.15",
     "typescript": "~5.9.0"

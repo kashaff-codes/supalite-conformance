@@ -1,5 +1,5 @@
 {
-  "$comment": "Single source of truth for test data. gen-seed.ts turns this into INSERTs for Postgres and SQLite. Values are picked because the two databases treat them differently.",
+  "$comment": "Single source of truth for test data, loaded into both sides by gen-seed.ts. Values are picked because Postgres and SQLite treat them differently.",
   "users": [
     { "id": "11111111-1111-4111-8111-111111111111", "email": "alice@example.com", "password": "password123" },
     { "id": "22222222-2222-4222-8222-222222222222", "email": "bob@example.com", "password": "password123" }
@@ -9,7 +9,7 @@
       { "id": 1,  "name": "Alice",      "nickname": "Al",          "score": 10,   "rating": 4.5,  "active": true,  "born": "1990-01-15", "created_at": "2024-01-15T10:30:00+00:00", "meta": { "team": "red", "level": 3 } },
       { "id": 2,  "name": "alice",      "nickname": null,          "score": null, "rating": 3.25, "active": false, "born": "1991-02-20", "created_at": "2024-01-15T15:30:00+05:00", "meta": { "team": "blue" } },
       { "id": 3,  "name": "ALICE",      "nickname": "AL",          "score": 7,    "rating": null, "active": true,  "born": null,         "created_at": "2024-02-01T00:00:00Z",      "meta": null },
-      { "id": 4,  "name": "Bob",        "nickname": "Bobby",       "score": 5,    "rating": 2,    "active": true,  "born": "1985-12-31", "created_at": "2024-03-10 08:00:00+00",    "meta": { "team": "red", "tags": ["a", "b"] } },
+      { "id": 4,  "name": "Bob",        "nickname": "Bobby",       "score": 5,    "rating": 2,    "active": true,  "born": "1985-12-31", "created_at": "2024-03-10T08:00:00+00:00", "meta": { "team": "red", "tags": ["a", "b"] } },
       { "id": 5,  "name": "Émile",      "nickname": "Em",          "score": 12,   "rating": 4.75, "active": false, "born": "1979-07-04", "created_at": "2024-03-11T12:00:00.123456+00:00", "meta": {} },
       { "id": 6,  "name": "émile",      "nickname": null,          "score": null, "rating": 1.1,  "active": true,  "born": null,         "created_at": "2024-03-12T12:00:00+00:00", "meta": { "team": "green" } },
       { "id": 7,  "name": "Straße",     "nickname": "Str",         "score": 3,    "rating": 3,    "active": true,  "born": "2000-05-05", "created_at": "2024-04-01T09:15:00-07:00", "meta": { "team": "blue", "level": 1 } },

@@ -40,7 +40,7 @@ INSERT INTO public.people (id, name, nickname, score, rating, active, born, crea
   (1, 'Alice', 'Al', 10, 4.5, true, '1990-01-15', '2024-01-15T10:30:00+00:00', '{"team":"red","level":3}'::jsonb),
   (2, 'alice', NULL, NULL, 3.25, false, '1991-02-20', '2024-01-15T15:30:00+05:00', '{"team":"blue"}'::jsonb),
   (3, 'ALICE', 'AL', 7, NULL, true, NULL, '2024-02-01T00:00:00Z', NULL),
-  (4, 'Bob', 'Bobby', 5, 2, true, '1985-12-31', '2024-03-10 08:00:00+00', '{"team":"red","tags":["a","b"]}'::jsonb),
+  (4, 'Bob', 'Bobby', 5, 2, true, '1985-12-31', '2024-03-10T08:00:00+00:00', '{"team":"red","tags":["a","b"]}'::jsonb),
   (5, 'Émile', 'Em', 12, 4.75, false, '1979-07-04', '2024-03-11T12:00:00.123456+00:00', '{}'::jsonb),
   (6, 'émile', NULL, NULL, 1.1, true, NULL, '2024-03-12T12:00:00+00:00', '{"team":"green"}'::jsonb),
   (7, 'Straße', 'Str', 3, 3, true, '2000-05-05', '2024-04-01T09:15:00-07:00', '{"team":"blue","level":1}'::jsonb),

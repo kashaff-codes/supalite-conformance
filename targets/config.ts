@@ -6,7 +6,6 @@
  *   REFERENCE_URL / REFERENCE_KEY  real Supabase (`supabase start`, Postgres)
  *   TARGET_URL    / TARGET_KEY     the Lite implementation under test
  */
-import { createHmac } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -19,22 +18,9 @@ if (existsSync(envFile)) {
   }
 }
 
-/** Same default secret the Supabase CLI uses locally, so both stacks feel alike. */
-export const LITE_JWT_SECRET =
-  process.env.LITE_JWT_SECRET ?? 'super-secret-jwt-token-with-at-least-32-characters-long';
-export const LITE_PORT = Number(process.env.LITE_PORT ?? 54400);
-
-/** HS256 anon key for Lite, signed with node:crypto so the kit needs no JWT library. */
-export function signAnonKey(secret: string): string {
-  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const body = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({
-    iss: 'supabase-lite',
-    role: 'anon',
-    iat: 1_700_000_000,
-    exp: 2_000_000_000,
-  })}`;
-  return `${body}.${createHmac('sha256', secret).update(body).digest('base64url')}`;
-}
+/** Port and key of the Lite target, fixed in targets/lite/supabase/config.toml. */
+export const LITE_PORT = 54400;
+export const LITE_PUBLISHABLE_KEY = 'sb_publishable_conformance_kit_local_only';
 
 export interface Target {
   readonly name: 'reference' | 'target';
@@ -55,9 +41,9 @@ export function loadTargets(): { reference: Target | null; target: Target } {
       : null;
   const target = {
     name: 'target' as const,
-    label: process.env.TARGET_LABEL ?? 'Supabase Lite (SQLite)',
+    label: process.env.TARGET_LABEL ?? 'Supabase Lite (@supabase/lite, SQLite)',
     url: process.env.TARGET_URL ?? `http://127.0.0.1:${LITE_PORT}`,
-    key: process.env.TARGET_KEY ?? signAnonKey(LITE_JWT_SECRET),
+    key: process.env.TARGET_KEY ?? LITE_PUBLISHABLE_KEY,
   };
   return { reference, target };
 }
