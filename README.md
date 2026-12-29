@@ -4,7 +4,7 @@
 
 Differential conformance tests: the same supabase-js calls against Supabase (Postgres) and the official Supabase Lite ([`@supabase/lite`](https://www.npmjs.com/package/@supabase/lite) on SQLite), with every difference classified by severity.
 
-By Kashaf Fatima · [GitHub](https://github.com/kashaff-codes) · [LinkedIn](https://www.linkedin.com/in/kashaf-fatima-jaffri67/) · [3-min walkthrough (Loom)](https://loom.com/share/0997a4b3062d48a1b7e1e290dffcd052)
+By Kashaf Fatima · [GitHub](https://github.com/kashaff-codes) · [LinkedIn](https://www.linkedin.com/in/kashaffatimaa/) · [3-min walkthrough (Loom)](https://loom.com/share/0997a4b3062d48a1b7e1e290dffcd052)
 
 **Report:** https://kashaff-codes.github.io/supalite-conformance/ (published by CI to GitHub Pages) · **Findings write-up:** [`docs/lite-findings.md`](docs/lite-findings.md)
 
